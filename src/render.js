@@ -3,15 +3,23 @@
 //  Всё рисуется кодом: небо, вода, дно, игрок, магнит, находки, капроновая
 //  верёвка и партиклы. Единственный внешний визуальный ресурс — ничего.
 //
-//  Сцена масштабируется по высоте: WORLD.height = 900 логических юнитов,
-//  ширина считается от пропорций экрана. Поэтому на телефоне и на мониторе
-//  предметы выглядят одинаково крупными.
+//  Зум фиксированный и считается от КОРОТКОЙ стороны экрана: по ней всегда
+//  видно ZOOM_UNITS логических единиц. Поэтому телефон вертикально и
+//  горизонтально показывает предметы одного размера.
+//  Мир фиксированный (не меньше 1200×900), а камера едет за магнитом —
+//  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=7';
+import { WORLD } from './data.js?v=11';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** Сколько логических единиц видно по короткой стороне экрана. */
+const ZOOM_UNITS = 700;
+/** Минимальные размеры мира: уже него кладам негде разложиться. */
+const WORLD_MIN_W = 1200;
+const WORLD_MIN_H = WORLD.height; // 900
 
 function mulberry(seed) {
   return function () {
@@ -48,6 +56,10 @@ export class Renderer {
     this.scale = 1;
     this.worldW = 1400;
     this.worldH = WORLD.height;
+    this.viewW = 0;
+    this.viewH = 0;
+    this.camX = 0;
+    this.camY = 0;
     this.grads = {};
     this.stars = [];
     this.pebbles = [];
@@ -70,20 +82,39 @@ export class Renderer {
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
 
-    this.scale = h / this.worldH;
-    this.worldW = w / this.scale;
+    // Зум от короткой стороны: предметы одинаковые в любой ориентации.
+    this.scale = Math.min(w, h) / ZOOM_UNITS;
+    this.viewW = w / this.scale;
+    this.viewH = h / this.scale;
+
+    // Мир фиксированный. Если экран шире/выше мира — мир растягивается,
+    // чтобы не было пустых полей.
+    this.worldW = Math.max(WORLD_MIN_W, this.viewW);
+    this.worldH = Math.max(WORLD_MIN_H, this.viewH);
+
+    this.camX = clamp(this.camX, 0, Math.max(0, this.worldW - this.viewW));
+    this.camY = clamp(this.camY, 0, Math.max(0, this.worldH - this.viewH));
 
     this.buildScenery();
-    return { worldW: this.worldW, worldH: this.worldH, scale: this.scale, w, h };
+    return {
+      worldW: this.worldW,
+      worldH: this.worldH,
+      viewW: this.viewW,
+      viewH: this.viewH,
+      scale: this.scale,
+      w,
+      h,
+    };
   }
 
   buildScenery() {
     const rnd = mulberry(20261115);
     const W = this.worldW;
+    const H = this.worldH;
 
     this.stars = Array.from({ length: 34 }, () => ({
       x: rnd() * W,
-      y: rnd() * WORLD.height * 0.24,
+      y: rnd() * H * 0.24,
       r: 0.7 + rnd() * 1.3,
       a: 0.12 + rnd() * 0.4,
       tw: rnd() * TAU,
@@ -99,7 +130,7 @@ export class Renderer {
 
     this.pebbles = Array.from({ length: 26 }, () => ({
       x: rnd() * W,
-      y: WORLD.height * 0.87 + rnd() * WORLD.height * 0.12,
+      y: H * 0.87 + rnd() * H * 0.12,
       r: 2 + rnd() * 7,
       a: 0.1 + rnd() * 0.22,
     }));
@@ -121,6 +152,46 @@ export class Renderer {
   }
 
   // =========================================================================
+  //  Камера: едет за магнитом и не выходит за границы мира
+  // =========================================================================
+
+  updateCamera(game) {
+    const scene = game.scene;
+    if (!scene) return;
+
+    const dt = Math.min(0.05, game.dt || 0.016);
+    const maxX = Math.max(0, this.worldW - this.viewW);
+    const maxY = Math.max(0, this.worldH - this.viewH);
+
+    let tx;
+    // По вертикали кадр держим так: герой и шкала силы — ниже HUD,
+    // дно с кладами — внизу кадра.
+    let ty = scene.handY - this.viewH * 0.3;
+
+    const diving = game.state === 'dive' && game.dive && game.dive.active;
+    if (diving) {
+      tx = game.dive.x - this.viewW * 0.5;
+      ty = game.dive.y - this.viewH * 0.55;
+    } else if (game.state === 'menu' || game.state === 'aim') {
+      // Прицеливаемся — берег с героем слева, справа видно воду.
+      tx = scene.playerX - this.viewW * 0.18;
+    } else {
+      // Магнит летит, тонет или тянет улов — камера едет за ним.
+      tx = game.magnet.x - this.viewW * 0.5;
+    }
+
+    tx = clamp(tx, 0, maxX);
+    ty = clamp(ty, 0, maxY);
+
+    // Плавно, иначе камера дёргается на забросе.
+    const k = Math.min(1, dt * 6);
+    this.camX += (tx - this.camX) * k;
+    this.camY += (ty - this.camY) * k;
+    if (Math.abs(tx - this.camX) < 0.4) this.camX = tx;
+    if (Math.abs(ty - this.camY) < 0.4) this.camY = ty;
+  }
+
+  // =========================================================================
   //  Кадр
   // =========================================================================
 
@@ -133,8 +204,13 @@ export class Renderer {
 
     this.spin += game.dt * 9;
 
+    this.updateCamera(game);
+
+    // Экран чистим в пикселях, а мир рисуем со сдвигом камеры.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    ctx.translate(-this.camX, -this.camY);
 
     if (game.state === 'dive' && game.dive && game.dive.active) {
       this.drawDive(game);
@@ -7308,16 +7384,20 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // HUD: воздух, здоровье, грузы
+    // HUD: воздух, здоровье, грузы.
+    // Рисуем в координатах экрана, чтобы он не уезжал вместе с камерой.
+    ctx.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
+    const SW = this.viewW;
+    const SH = this.viewH;
     const pad = 26;
     ctx.fillStyle = 'rgba(3, 30, 40, 0.55)';
-    roundRect(ctx, pad, pad, Math.min(430, W * 0.4), 74, 12);
+    roundRect(ctx, pad, pad, Math.min(430, SW * 0.4), 74, 12);
     ctx.fill();
     ctx.fillStyle = '#d8f8ff';
     ctx.font = '700 13px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('ВОЗДУХ', pad + 16, pad + 22);
-    const barW = Math.min(280, W * 0.26);
+    const barW = Math.min(280, SW * 0.26);
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     roundRect(ctx, pad + 16, pad + 30, barW, 10, 5);
     ctx.fill();
@@ -7330,7 +7410,7 @@ export class Renderer {
     ctx.fillText(`Грузы: ${d.collected.length} · ${d.value} монет`, pad + 16, pad + 62);
     ctx.fillStyle = '#ffe08a';
     ctx.textAlign = 'right';
-    ctx.fillText(`Здоровье ${Math.round((game.health / game.maxHealth) * 100)}%`, pad + Math.min(414, W * 0.4) - 16, pad + 22);
+    ctx.fillText(`Здоровье ${Math.round((game.health / game.maxHealth) * 100)}%`, pad + Math.min(414, SW * 0.4) - 16, pad + 22);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(230, 255, 255, 0.72)';
@@ -7339,8 +7419,8 @@ export class Renderer {
       game.mangroveAnchorPending
         ? 'Плыви к корням справа: там якорь. Берегись мурены!'
         : 'Веди пальцем — плыви. Пинпойнтер пищит у груза. Мурена кусается!',
-      W / 2,
-      H - 28
+      SW / 2,
+      SH - 28
     );
     ctx.restore();
   }
@@ -8014,10 +8094,14 @@ export class Renderer {
 
   drawTensionVignette(ctx, game, W, H) {
     if (game.tension < 0.02) return;
-    const g = ctx.createRadialGradient(W / 2, H * 0.5, H * 0.22, W / 2, H * 0.5, H * 0.78);
+    const vw = this.viewW || W;
+    const vh = this.viewH || H;
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.5, vh * 0.22, vw / 2, vh * 0.5, vh * 0.78);
     g.addColorStop(0, 'rgba(255, 60, 40, 0)');
     g.addColorStop(1, `rgba(255, 50, 30, ${0.34 * game.tension})`);
+    // Рамка напряжения — поверх камеры, в координатах экрана.
+    ctx.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, vw, vh);
   }
 }

@@ -29,12 +29,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=7';
-import { AudioKit } from './audio.js?v=7';
-import { PlayerController } from './player.js?v=7';
-import { River } from './river.js?v=7';
-import { Renderer } from './render.js?v=7';
-import { UI } from './ui.js?v=7';
+} from './data.js?v=11';
+import { AudioKit } from './audio.js?v=11';
+import { PlayerController } from './player.js?v=11';
+import { River } from './river.js?v=11';
+import { Renderer } from './render.js?v=11';
+import { UI } from './ui.js?v=11';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1567,8 +1567,9 @@ export class Game {
 
   resize() {
     const info = this.renderer.resize();
+    // Мир фиксированный: 1200×900 минимум, камера показывает его часть.
     const worldW = info.worldW;
-    const worldH = WORLD.height;
+    const worldH = info.worldH;
 
     const waterY = worldH * WORLD.waterLine;
     // Цнянка — мелководное озеро: дно заметно выше, чем в реках.
@@ -2492,8 +2493,8 @@ export class Game {
     const toWorld = (e) => {
       const r = c.getBoundingClientRect();
       return {
-        x: (e.clientX - r.left) / this.renderer.scale,
-        y: (e.clientY - r.top) / this.renderer.scale,
+        x: (e.clientX - r.left) / this.renderer.scale + this.renderer.camX,
+        y: (e.clientY - r.top) / this.renderer.scale + this.renderer.camY,
       };
     };
 
