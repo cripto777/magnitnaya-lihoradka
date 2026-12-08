@@ -1,0 +1,15 @@
+{
+  "name": "magnitnaya-lihoradka",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Магнитная лихорадка — static canvas game served as a Cloudflare Worker with static assets.",
+  "scripts": {
+    "build": "node scripts/build-static.mjs",
+    "dev": "npm run build && wrangler dev --port 8787",
+    "preview": "npm run build && wrangler dev --port 8787"
+  },
+  "devDependencies": {
+    "wrangler": "^4.42.0"
+  }
+}
