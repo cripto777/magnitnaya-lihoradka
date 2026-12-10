@@ -29,12 +29,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=11';
-import { AudioKit } from './audio.js?v=11';
-import { PlayerController } from './player.js?v=11';
-import { River } from './river.js?v=11';
-import { Renderer } from './render.js?v=11';
-import { UI } from './ui.js?v=11';
+} from './data.js?v=12';
+import { AudioKit } from './audio.js?v=12';
+import { PlayerController } from './player.js?v=12';
+import { River } from './river.js?v=12';
+import { Renderer } from './render.js?v=12';
+import { UI } from './ui.js?v=12';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -223,6 +223,7 @@ export class Game {
 
     this.bindInput();
     this.bindSaveFlush();
+    this.bindAudioUnlock();
     this.applyDevParams();
     this.last = performance.now();
     this.loop = this.loop.bind(this);
@@ -336,6 +337,27 @@ export class Game {
     if (!this.unlocked.has(this.selectedId)) this.selectedId = this.locationId;
     if (this.location.requiresBoat && !this.boat) this.locationId = START.location;
     this.health = clamp(this.health, 0, this.maxHealth);
+  }
+
+  /** На телефоне звук включается только после касания: ловим первое касание
+   *  в любом месте экрана и будим звук ещё раз при возврате из фона. */
+  bindAudioUnlock() {
+    const unlock = () => this.audio.unlock();
+    for (const ev of ['pointerdown', 'touchstart', 'keydown']) {
+      document.addEventListener(ev, unlock, { passive: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.audio.unlock();
+    });
+  }
+
+  /** Здоровье на нуле: тревожный сигнал, пока силы не вернутся. */
+  syncHealthAlarm() {
+    const zero = this.health <= 0 && this.state !== 'menu' && this.state !== 'shop';
+    if (zero === !!this.healthAlarmOn) return;
+    this.healthAlarmOn = zero;
+    if (zero) this.audio.startAlarm();
+    else this.audio.stopAlarm();
   }
 
   // Сохранение перед сворачиванием Telegram или закрытием вкладки: последний
@@ -5918,6 +5940,7 @@ export class Game {
     this.last = now;
     const dt = clamp(raw || 0.016, 0.001, 0.05);
     this.dt = dt;
+    this.syncHealthAlarm();
 
     // Логика и отрисовка ловятся по отдельности: ошибка в update раньше
     // пропускала draw, и картинка «замерзала» навсегда.

@@ -1180,25 +1180,29 @@ h2 {
 
 /* --- начать сначала ----------------------------------------------------- */
 
-.reset-link {
-  display: block;
-  margin: 10px auto 0;
-  padding: 6px 10px;
-  border: 0;
-  background: none;
-  color: rgba(245, 236, 220, 0.42);
+.reset-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 8px 0 0;
+  padding: 0 14px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--cream);
   font: inherit;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.reset-link:active {
-  color: var(--cream);
+.reset-btn:active {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 181, 69, 0.5);
+  color: var(--amber);
 }
 
 .reset-modal {
@@ -1391,7 +1395,47 @@ h2 {
 }
 
 .shop-cards {
-  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Магниты и верёвки в магазине — строкой, как снаряжение. */
+.shop-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 13px;
+}
+
+.shop-card .card-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.shop-card .card-name {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.shop-card .card-stats {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shop-card .card-tag {
+  display: none;
+}
+
+.shop-card .card-price {
+  margin: 0 0 0 auto;
+  padding-top: 0;
+  flex: 0 0 auto;
 }
 
 .card-price {
@@ -1636,6 +1680,23 @@ h2 {
   color: var(--red);
 }
 
+/* Здоровье на нуле: сердечко мигает, пока силы не вернутся. */
+.chip.hp.zero {
+  color: #ff9c8c;
+  border-color: rgba(255, 91, 72, 0.6);
+  background: rgba(255, 60, 40, 0.14);
+}
+
+.chip.hp.zero .hp-heart {
+  color: var(--red);
+  animation: hp-blink 0.7s steps(1, end) infinite;
+}
+
+@keyframes hp-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+}
+
 .health-block {
   margin: 0 0 12px;
   padding: 10px 12px;
@@ -1695,10 +1756,11 @@ h2 {
 
 /* --- еда --------------------------------------------------------------- */
 
+/* Еда — тоже строкой: название, эффект, кнопка цены. */
 .food-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .food-card {
@@ -1723,9 +1785,10 @@ h2 {
 
 .food-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
 }
 
 .food-head b {
@@ -2850,6 +2913,84 @@ h2 {
 }
 
 .hint-card.bought span {
+  color: var(--cream);
+}
+
+/* Подсказка с ответом — последняя и самая дорогая. */
+.hint-card.answer {
+  border-color: rgba(255, 181, 69, 0.6);
+  background: rgba(255, 181, 69, 0.13);
+}
+
+.hint-card.answer b {
+  color: #ffe08a;
+  letter-spacing: 0.14em;
+}
+
+/* --- строки магазина: еда, снаряжение, транспорт ------------------------- */
+
+.food-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+}
+
+.food-tag {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.food-buy {
+  margin: 0 0 0 auto;
+  min-width: 68px;
+  flex: 0 0 auto;
+}
+
+.gear-text,
+.vessel-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gear-desc,
+.vessel-desc {
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* --- задания: по нажатию видно, что тянуть, зачем и чем ------------------- */
+
+.quest-task {
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.quest-task .quest-detail {
+  display: none;
+  flex: 1 1 100%;
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quest-task.open .quest-detail {
+  display: flex;
+}
+
+.quest-detail i {
+  font-style: normal;
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.quest-detail i b {
   color: var(--cream);
 }
 

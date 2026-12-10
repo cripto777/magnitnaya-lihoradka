@@ -11,6 +11,27 @@ export class AudioKit {
     this.master = null;
     this.noiseBuf = null;
     this.muted = false;
+    this.alarmTimer = null;
+  }
+
+  // Тревога при нулевом здоровье: короткий двойной сигнал каждую секунду.
+  // Игра сама включает и выключает её, когда силы вернулись.
+  startAlarm() {
+    this.unlock();
+    if (this.alarmTimer) return;
+    const beat = () => {
+      if (this.muted) return;
+      this.tone({ freq: 880, to: 640, dur: 0.16, type: 'square', gain: 0.07 });
+      this.tone({ freq: 520, to: 400, dur: 0.2, type: 'triangle', gain: 0.06, delay: 0.2 });
+    };
+    beat();
+    this.alarmTimer = setInterval(beat, 1000);
+  }
+
+  stopAlarm() {
+    if (!this.alarmTimer) return;
+    clearInterval(this.alarmTimer);
+    this.alarmTimer = null;
   }
 
   unlock() {

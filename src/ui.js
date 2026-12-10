@@ -17,7 +17,7 @@ import {
   priceOf,
   MALDIVES_HINTS,
   CHEST_REWARD,
-} from './data.js?v=11';
+} from './data.js?v=12';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -218,6 +218,35 @@ function shopCardHTML(def, kind, { equipped, owned, affordable }) {
     <span class="card-tag">${def.tag || ''}</span>
     <span class="card-price">${price}</span>
   </button>`;
+}
+
+/** Для чего на карте нужен клад — одна строка на локацию. */
+const QUEST_PURPOSE = {
+  amsterdam: 'Находки продаются за монеты: на них открывают новые карты и покупают снасть.',
+  mill: 'Жернова и колесо продаются за монеты, а маска открывает следующую загадку.',
+  minsk: 'Жетоны и детали сдаются за монеты, а ласты нужны для клада на Мальдивах.',
+  tsnyansk: 'Ключ и ребус ведут к сундуку на Мальдивах, остальное идёт в продажу.',
+  egypt: 'Меч-кладенец открывает путь в пирамиду, остальные находки продаются.',
+  swamps: 'Ребус с болота указывает на якорь на Мальдивах, находки продаются.',
+  maldives: 'Сокровища пиратов продаются за монеты, а кодовое слово открывает сундук на 100 000.',
+};
+
+/** Список заданий: тап по строке раскрывает «что, зачем, чем». */
+function questRows(tasks, locId) {
+  const purpose = QUEST_PURPOSE[locId] || 'Находка продаётся за монеты.';
+  return tasks
+    .map(
+      (t) => `<div class="quest-task ${t.done ? 'done' : ''}" tabindex="0" role="button">
+        <i>${t.done ? '✓' : ''}</i>
+        <span><b>${t.title}</b><em>${t.hint}</em></span>
+        <span class="quest-detail">
+          <i><b>Что вытащить:</b> ${t.what || t.title}</i>
+          <i><b>Зачем:</b> ${t.why || purpose}</i>
+          <i><b>Чем:</b> ${t.tool || t.hint}</i>
+        </span>
+      </div>`
+    )
+    .join('');
 }
 
 export class UI {
@@ -590,6 +619,14 @@ export class UI {
       this.game.audio.setMuted(!this.game.audio.muted);
       this.syncSound();
     });
+
+    // Задание раскрывается по тапу: что вытащить, зачем и чем.
+    if (this.el.quest) {
+      this.el.quest.addEventListener('click', (e) => {
+        const task = e.target.closest('.quest-task');
+        if (task) task.classList.toggle('open');
+      });
+    }
   }
 
   onPick(e) {
@@ -655,6 +692,8 @@ export class UI {
     this.el.hudHpFill.style.width = `${pct}%`;
     this.el.hudHpFill.style.background = color;
     this.el.hudHp.parentElement.classList.toggle('low', pct <= 30);
+    // На нуле сердечко мигает до первой еды.
+    this.el.hudHp.parentElement.classList.toggle('zero', hp <= 0);
 
     if (this.el.shopHp) this.el.shopHp.textContent = `${Math.round(hp)} / ${max}`;
     if (this.el.shopHpFill) {
@@ -794,6 +833,7 @@ export class UI {
         <div class="vessel-text">
           <b>${v.name}</b>
           <span class="dim">+${Math.round(v.rangeBonus * 100)}% к дальности · ${v.tag}</span>
+          <span class="vessel-desc">${v.desc}</span>
         </div>
         <button class="vessel-buy" data-vessel="${v.id}" type="button" ${
           current ? 'disabled' : ''
@@ -826,6 +866,7 @@ export class UI {
         <div class="gear-text">
           <b>${g.name}</b>
           <span class="gear-effect">${g.effect}</span>
+          <span class="gear-desc">${g.desc}</span>
         </div>
         <button class="gear-buy" data-gear="${g.id}" type="button" ${owned ? 'disabled' : ''}>
           ${owned ? 'ЕСТЬ' : coinHTML(priceOf(g.id))}
@@ -1168,14 +1209,7 @@ export class UI {
       ];
       const doneCount = tasks.filter((t) => t.done).length;
       const allDone = doneCount === tasks.length;
-      const rows = tasks
-        .map(
-          (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-            <i>${t.done ? '✓' : ''}</i>
-            <span><b>${t.title}</b><em>${t.hint}</em></span>
-          </div>`
-        )
-        .join('');
+      const rows = questRows(tasks, game.location.id);
 
       el.classList.remove('hidden');
       el.className = `quest-card ${allDone ? 'done' : 'open'}`;
@@ -1242,14 +1276,7 @@ export class UI {
       ];
       const doneCount = tasks.filter((t) => t.done).length;
       const allDone = doneCount === tasks.length;
-      const rows = tasks
-        .map(
-          (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-            <i>${t.done ? '✓' : ''}</i>
-            <span><b>${t.title}</b><em>${t.hint}</em></span>
-          </div>`
-        )
-        .join('');
+      const rows = questRows(tasks, game.location.id);
 
       el.classList.remove('hidden');
       el.className = `quest-card ${allDone ? 'done' : 'open'}`;
@@ -1334,14 +1361,7 @@ export class UI {
       ];
       const doneCount = tasks.filter((t) => t.done).length;
       const allDone = doneCount === tasks.length;
-      const rows = tasks
-        .map(
-          (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-            <i>${t.done ? '✓' : ''}</i>
-            <span><b>${t.title}</b><em>${t.hint}</em></span>
-          </div>`
-        )
-        .join('');
+      const rows = questRows(tasks, game.location.id);
 
       el.classList.remove('hidden');
       el.className = `quest-card ${allDone ? 'done' : 'open'}`;
@@ -1426,14 +1446,7 @@ export class UI {
       ];
       const doneCount = tasks.filter((t) => t.done).length;
       const allDone = doneCount === tasks.length;
-      const rows = tasks
-        .map(
-          (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-            <i>${t.done ? '✓' : ''}</i>
-            <span><b>${t.title}</b><em>${t.hint}</em></span>
-          </div>`
-        )
-        .join('');
+      const rows = questRows(tasks, game.location.id);
 
       el.classList.remove('hidden');
       el.className = `quest-card ${allDone ? 'done' : 'open'}`;
@@ -1533,14 +1546,7 @@ export class UI {
       ];
       const doneCount = tasks.filter((t) => t.done).length;
       const allDone = doneCount === tasks.length;
-      const rows = tasks
-        .map(
-          (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-            <i>${t.done ? '✓' : ''}</i>
-            <span><b>${t.title}</b><em>${t.hint}</em></span>
-          </div>`
-        )
-        .join('');
+      const rows = questRows(tasks, game.location.id);
 
       el.classList.remove('hidden');
       el.className = `quest-card ${allDone ? 'done' : 'open'}`;
@@ -1622,14 +1628,7 @@ export class UI {
       ];
       const doneCount = tasks.filter((t) => t.done).length;
       const allDone = doneCount === tasks.length;
-      const rows = tasks
-        .map(
-          (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-            <i>${t.done ? '✓' : ''}</i>
-            <span><b>${t.title}</b><em>${t.hint}</em></span>
-          </div>`
-        )
-        .join('');
+      const rows = questRows(tasks, game.location.id);
       const words = tablets
         .map((i) => EGYPT_WORDS[i])
         .filter(Boolean)
@@ -1720,14 +1719,7 @@ export class UI {
 
     const doneCount = tasks.filter((t) => t.done).length;
     const allDone = doneCount === tasks.length;
-    const rows = tasks
-      .map(
-        (t) => `<div class="quest-task ${t.done ? 'done' : ''}">
-          <i>${t.done ? '✓' : ''}</i>
-          <span><b>${t.title}</b><em>${t.hint}</em></span>
-        </div>`
-      )
-      .join('');
+    const rows = questRows(tasks, game.location.id);
 
     el.classList.remove('hidden');
     el.className = `quest-card ${allDone ? 'done' : q.crossed ? 'open' : ''}`;
@@ -1813,13 +1805,16 @@ export class UI {
     if (this.el.chestReward) this.el.chestReward.classList.toggle('hidden', !solved);
     if (this.el.chestForm) this.el.chestForm.classList.toggle('hidden', solved);
     if (this.el.chestHints) {
+      // Пока подсказка не куплена, видна только цена: текст скрыт. Последняя
+      // карточка — слово «ОТВЕТ» за 100 000 монет.
+      const lastIndex = MALDIVES_HINTS.length - 1;
       this.el.chestHints.innerHTML = MALDIVES_HINTS.map((h, i) => {
         const bought = mq.hints.includes(h.key);
-        return `<button class="hint-card ${bought ? 'bought' : ''}" type="button" data-hint="${i}" ${
+        const isAnswer = i === lastIndex;
+        const title = isAnswer ? 'ОТВЕТ' : `ПОДСКАЗКА ${i + 1}`;
+        return `<button class="hint-card ${bought ? 'bought' : ''} ${isAnswer ? 'answer' : ''}" type="button" data-hint="${i}" ${
           bought ? 'disabled' : ''
-        }><b>${h.label}</b><span>${
-          bought ? h.text : `Купить за ${fmtCoins(h.cost)} монет`
-        }</span></button>`;
+        }><b>${title}</b><span>${bought ? h.text : coinHTML(h.cost)}</span></button>`;
       }).join('');
     }
     if (solved && this.el.chestHint) this.el.chestHint.textContent = '';
