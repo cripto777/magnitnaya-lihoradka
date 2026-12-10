@@ -2389,7 +2389,7 @@ h2 {
   background: rgba(255, 255, 255, 0.03);
 }
 
-.quest-task i {
+.quest-task > i {
   flex: 0 0 16px;
   display: grid;
   place-items: center;
@@ -2405,7 +2405,7 @@ h2 {
   color: var(--green);
 }
 
-.quest-task.done i {
+.quest-task.done > i {
   border-color: rgba(95, 217, 123, 0.55);
   background: rgba(95, 217, 123, 0.16);
 }
@@ -2977,6 +2977,29 @@ h2 {
   border-top: 1px dashed rgba(255, 255, 255, 0.12);
   flex-direction: column;
   gap: 2px;
+}
+
+/* Строки «что / зачем / чем» — обычный текст, а не круглый значок задания. */
+.quest-task .quest-detail i {
+  display: block;
+  flex: none;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+  text-align: left;
+}
+
+.quest-task .quest-detail i b {
+  color: var(--cream);
+  font-size: 10px;
 }
 
 .quest-task.open .quest-detail {

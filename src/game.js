@@ -29,12 +29,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=12';
-import { AudioKit } from './audio.js?v=12';
-import { PlayerController } from './player.js?v=12';
-import { River } from './river.js?v=12';
-import { Renderer } from './render.js?v=12';
-import { UI } from './ui.js?v=12';
+} from './data.js?v=13';
+import { AudioKit } from './audio.js?v=13';
+import { PlayerController } from './player.js?v=13';
+import { River } from './river.js?v=13';
+import { Renderer } from './render.js?v=13';
+import { UI } from './ui.js?v=13';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
