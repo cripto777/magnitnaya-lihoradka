@@ -75,10 +75,11 @@ const server = createServer(async (request, response) => {
 
   const ext = extname(found.file).toLowerCase();
   const isHtml = ext === ".html";
+  const isStamp = found.file.endsWith("build.json");
   response.writeHead(200, {
     "Content-Type": types[ext] || "application/octet-stream",
     "Content-Length": found.size,
-    "Cache-Control": isHtml ? "no-cache" : "public, max-age=3600",
+    "Cache-Control": isHtml || isStamp ? "no-cache" : "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
   });
 

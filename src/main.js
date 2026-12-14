@@ -4,7 +4,7 @@
 //  игру. В обычном браузере всё работает точно так же, просто без haptics.
 // ============================================================================
 
-import { Game } from './game.js?v=16';
+import { Game } from './game.js?v=17';
 
 const tg = window.Telegram && window.Telegram.WebApp;
 
@@ -23,6 +23,27 @@ if (tg) {
 // iOS: без этого двойной тап зумит страницу и ломает прицеливание.
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
+// Метка сборки: дата, время и коммит, из которого собраны файлы.
+// Если после пересборки метка старая, хостинг отдаёт прошлые файлы.
+fetch('/build.json', { cache: 'no-store' })
+  .then((response) => (response.ok ? response.json() : null))
+  .then((info) => {
+    const stamp = document.getElementById('build-stamp');
+    if (!stamp || !info) return;
+    const when = info.date
+      ? new Date(info.date).toLocaleString('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '';
+    stamp.textContent = `Сборка v${info.version || '?'} · ${when}`;
+  })
+  .catch(() => {
+    /* метка не критична для игры */
+  });
 
 const canvas = document.getElementById('game');
 
