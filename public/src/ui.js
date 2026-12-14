@@ -17,7 +17,7 @@ import {
   priceOf,
   MALDIVES_HINTS,
   CHEST_REWARD,
-} from './data.js?v=15';
+} from './data.js?v=16';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
