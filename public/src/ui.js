@@ -1,0 +1,2534 @@
+// ============================================================================
+//  UI: карта локаций, магазин, выбор снаряжения, шкала веса, кнопка «тянуть»
+//  и экран результата.
+//
+//  Карточки магнитов/верёвок и узлы карты строятся из массивов data.js —
+//  новый предмет или локация появятся в интерфейсе автоматически.
+// ============================================================================
+
+import {
+  VESSELS,
+  FOOD,
+  GEAR_ITEMS,
+  LOCATIONS,
+  MAGNETS,
+  ROPES,
+  WORLD,
+  priceOf,
+  MALDIVES_HINTS,
+  CHEST_REWARD,
+} from './data.js?v=15';
+
+const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
+const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
+const coinHTML = (n) => `<span class="coin"></span>${fmtCoins(n)}`;
+
+// --- английский на время чтения ------------------------------------------
+//  Пока книга из библиотеки держит лодку на месте, показываем короткие
+//  английские слова и фразы с переводом — 30 секунд с пользой.
+const READING_CARDS = [
+  { en: 'river', ru: 'река' },
+  { en: 'bridge', ru: 'мост' },
+  { en: 'library', ru: 'библиотека' },
+  { en: 'waterfall', ru: 'водопад' },
+  { en: 'magnet', ru: 'магнит' },
+  { en: 'rope', ru: 'верёвка' },
+  { en: 'boat', ru: 'лодка' },
+  { en: 'fisherman', ru: 'рыбак' },
+  { en: 'treasure', ru: 'сокровище' },
+  { en: 'island', ru: 'остров' },
+  { en: 'deep water', ru: 'глубокая вода' },
+  { en: 'good morning', ru: 'доброе утро' },
+  { en: 'thank you', ru: 'спасибо' },
+  { en: 'how are you?', ru: 'как дела?' },
+  { en: 'see you later', ru: 'до встречи' },
+  { en: 'let us go', ru: 'пойдём' },
+  { en: 'be careful', ru: 'будь осторожен' },
+  { en: 'i am reading', ru: 'я читаю' },
+  { en: 'what is this?', ru: 'что это?' },
+  { en: 'a lot of fish', ru: 'много рыбы' },
+  { en: 'it is cold', ru: 'холодно' },
+  { en: 'hold the rope', ru: 'держи верёвку' },
+  { en: 'well done', ru: 'молодец' },
+  { en: 'good luck', ru: 'удачи' },
+];
+
+const EGYPT_WORDS = [
+  { en: 'pyramid', ru: 'пирамида' },
+  { en: 'camel', ru: 'верблюд' },
+  { en: 'mummy', ru: 'мумия' },
+  { en: 'treasure', ru: 'сокровище' },
+  { en: 'fish', ru: 'рыба' },
+  { en: 'water', ru: 'вода' },
+  { en: 'sand', ru: 'песок' },
+  { en: 'sword', ru: 'меч' },
+  { en: 'gold', ru: 'золото' },
+  { en: 'pharaoh', ru: 'фараон' },
+];
+
+const READING_SECONDS = 30;
+const READING_CARD_SEC = 4;
+
+function shuffleCards(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// --- иконки ---------------------------------------------------------------
+
+function magnetIcon(def) {
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M9 27V15a7 7 0 0 1 14 0v12h-5V15a2 2 0 0 0-4 0v12z" fill="${def.color}"/>
+    <path d="M9 27V15a7 7 0 0 1 14 0v12h-5V15a2 2 0 0 0-4 0v12z" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1"/>
+    <rect x="9" y="22.5" width="5" height="4.5" fill="${def.pole}"/>
+    <rect x="18" y="22.5" width="5" height="4.5" fill="${def.pole}"/>
+    <circle cx="16" cy="11" r="1.2" fill="rgba(255,255,255,.6)"/>
+  </svg>`;
+}
+
+function ropeIcon(def) {
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M16 3c7 5-7 9 0 14s-7 9 0 12" fill="none" stroke="${def.color}" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M16 3c7 5-7 9 0 14s-7 9 0 12" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.1" stroke-dasharray="2 3"/>
+  </svg>`;
+}
+
+function vesselIcon(def) {
+  const sail =
+    def.tier >= 3
+      ? `<path d="M16 5v13M16 8l8 9h-8" fill="none" stroke="${def.sail || '#e6d6b4'}" stroke-width="1.6"/>`
+      : def.tier === 2
+        ? `<path d="M10 9h9v5h-9z" fill="${def.trim}" opacity=".8"/><path d="M8 18h18" stroke="${def.trim}" stroke-width="2"/>`
+        : `<path d="M8 17h16" stroke="${def.trim}" stroke-width="2"/>`;
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M3 18h26l-4 7H7z" fill="${def.hull}"/>
+    <path d="M3 18h26l-1.6 3H4.6z" fill="${def.trim}"/>
+    ${sail}
+  </svg>`;
+}
+
+function gearIcon(kind) {
+  const paths = {
+    gloves:
+      '<path d="M10 27V13a2 2 0 0 1 4 0v5-8a2 2 0 0 1 4 0v8-6a2 2 0 0 1 4 0v7-3a2 2 0 0 1 4 0v11H10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 22h16" stroke="currentColor" stroke-width="1.4" opacity=".5"/>',
+    boots:
+      '<path d="M11 5v14l-3 5v3h17v-4c0-3-3-4-6-5l-3-1V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11 13h5" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
+    jacket:
+      '<path d="M12 5 5 9v7l3-1v12h16V15l3 1V9l-7-4-4 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 5l4 5 4-5M16 10v17" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
+    glasses:
+      '<circle cx="9" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="23" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12.6 15h6.8M5.4 14 3 11M26.6 14 29 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    bucket:
+      '<path d="M7 10h18l-2.4 15H9.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 10c0-3 3.6-5 9-5s9 2 9 5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 15.5c2-1.4 3.5-1.4 5.5 0s3.5 1.4 5.5 0" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
+    vest:
+      '<path d="M11 5 6 8v9h4v10h12V17h4V8l-5-3-3 4h-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11 5l5 6 5-6M16 11v16M8 13h2M22 13h2" stroke="currentColor" stroke-width="1.3" opacity=".6"/>',
+    winch:
+      '<circle cx="12" cy="16" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9v7l5 3M12 16h7" stroke="currentColor" stroke-width="1.4"/><path d="M19 16h6M22 13l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    bike:
+      '<circle cx="7" cy="22" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="25" cy="22" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 22l5-9h6l4 9M12 13h9M18 13l3-5h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    pinpointer:
+      '<path d="M16 4v7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="10.5" y="11" width="11" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M16 20v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+    mask:
+      '<path d="M7 14h18v6a5 5 0 0 1-5 5h-8a5 5 0 0 1-5-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 13c1-5 6-7 12-7s11 2 12 7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 25q3 -4 6 0" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 14h18" stroke="currentColor" stroke-width="1.2" opacity=".5"/>',
+  };
+  return `<svg class="card-icon gear-icon" viewBox="0 0 32 32" aria-hidden="true">${paths[kind] || paths.gloves}</svg>`;
+}
+
+const LOC_ICONS = {
+  fountains:
+    '<ellipse cx="12" cy="19" rx="8" ry="2.6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M12 19v-9M12 10c-1.6-2.6-4.4-3.6-6-6M12 10c1.6-2.6 4.4-3.6 6-6M8 19c0-2 1.4-2.6 4-2.6s4 .6 4 2.6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+  amsterdam:
+    '<path d="M3 15h18M4.5 15v-4a7.5 7.5 0 0 1 15 0v4" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M3 19c2 0 2-1.4 4-1.4S9 19 11 19s2-1.4 4-1.4S17 19 19 19" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".6"/>',
+  mill:
+    '<circle cx="12" cy="12" r="2.2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 10V3M12 14v7M10 12H3M14 12h7M10.4 10.4 5.4 5.4M13.6 10.4l5-5M10.4 13.6l-5 5M13.6 13.6l5 5" stroke="currentColor" stroke-width="1.5"/>',
+  minsk:
+    '<path d="M4 5h7v4H4zM11 9h9v9a4.5 4.5 0 0 1-9 0z" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M14 9v9M17 9v9M6 9v7M8 9v5" stroke="currentColor" stroke-width="1.2" opacity=".7"/>',
+  tsnyansk:
+    '<path d="M3 9c2.4 0 2.4 1.6 4.8 1.6S10.2 9 12.6 9s2.4 1.6 4.8 1.6S19.8 9 21 9M3 14c2.4 0 2.4 1.6 4.8 1.6S10.2 14 12.6 14s2.4 1.6 4.8 1.6S19.8 14 21 14M3 19c2.4 0 2.4 1.6 4.8 1.6S10.2 19 12.6 19s2.4 1.6 4.8 1.6S19.8 19 21 19" stroke="currentColor" stroke-width="1.5" fill="none"/>',
+  egypt:
+    '<path d="M2 20h20M5 20l5-11 5 11M12 20l4-8 4 8" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="8" cy="5.5" r="2" stroke="currentColor" stroke-width="1.4" fill="none"/>',
+  swamps:
+    '<path d="M4 21V9M4 9c0-2 1.4-2 1.4-4M9 21V7M9 7c0-2 1.4-2 1.4-4M14 21v-9M14 12c0-2 1.4-2 1.4-4M19 21V8" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M2 21h20" stroke="currentColor" stroke-width="1.6"/>',
+  maldives:
+    '<path d="M12 20v-8M12 12c-3 0-5-1.6-6.4-4M12 12c3 0 5-1.6 6.4-4M12 12c-1.6-2.6-1.2-5.6.4-8M2 20c2 0 2-1.2 4-1.2S8 20 10 20s2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+};
+
+function locIcon(id) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${LOC_ICONS[id] || LOC_ICONS.amsterdam}</svg>`;
+}
+
+// --- разметка карточек ----------------------------------------------------
+
+function cardHTML(def, kind, { equipped, owned }) {
+  const stats =
+    kind === 'magnet'
+      ? [
+          ['Сила', `${def.pullForce} кг`],
+          ['Радиус', `${def.radius} м`],
+          ['Бросок', `${Math.round((1 - def.throwPenalty) * 100)}%`],
+        ]
+      : [
+          ['Прочность', `${def.durability} кг`],
+          ['Длина', `${def.length} м`],
+          ['Сматывание', `${def.pullSpeed.toFixed(1)}×`],
+        ];
+
+  const tag = owned ? def.tag || '' : `В магазине · ${fmtCoins(priceOf(def.id))}`;
+
+  return `<button class="card ${equipped ? 'selected' : ''} ${owned ? '' : 'locked'}" type="button" data-kind="${kind}" data-id="${def.id}">
+    ${kind === 'magnet' ? magnetIcon(def) : ropeIcon(def)}
+    <span class="card-name">${def.name}</span>
+    <span class="card-stats">
+      ${stats.map(([k, v]) => `<span class="stat"><i>${k}</i><b>${v}</b></span>`).join('')}
+    </span>
+    <span class="card-tag">${tag}</span>
+    ${equipped ? '<span class="card-flag">НАДЕТО</span>' : ''}
+  </button>`;
+}
+
+function shopCardHTML(def, kind, { equipped, owned, affordable }) {
+  const priceValue = priceOf(def.id);
+  const stats =
+    kind === 'magnet'
+      ? [['Сила', `${def.pullForce} кг`], ['Радиус', `${def.radius} м`]]
+      : [
+          ['Прочность', `${def.durability} кг`],
+          ['Длина', `${def.length} м`],
+          ['Сматывание', `${def.pullSpeed.toFixed(1)}×`],
+        ];
+
+  // Стартовая снасть — единственная бесплатная; всё остальное за монеты.
+  const price = equipped
+    ? 'НАДЕТО'
+    : owned
+      ? priceValue === 0
+        ? 'БЕСПЛАТНО'
+        : 'НАДЕТЬ'
+      : `${coinHTML(priceValue)}`;
+
+  return `<button class="card shop-card ${equipped ? 'selected' : ''} ${
+    owned ? 'owned' : affordable ? 'buyable' : 'poor'
+  }" type="button" data-kind="${kind}" data-id="${def.id}">
+    ${kind === 'magnet' ? magnetIcon(def) : ropeIcon(def)}
+    <span class="card-name">${def.name}</span>
+    <span class="card-stats">
+      ${stats.map(([k, v]) => `<span class="stat"><i>${k}</i><b>${v}</b></span>`).join('')}
+    </span>
+    <span class="card-tag">${def.tag || ''}</span>
+    <span class="card-price">${price}</span>
+  </button>`;
+}
+
+/** Для чего на карте нужен клад — одна строка на локацию. */
+const QUEST_PURPOSE = {
+  fountains: 'Монета продаётся за 250 монет: на них покупают первую верёвку и магнит.',
+  amsterdam: 'Находки продаются за монеты: на них открывают новые карты и покупают снасть.',
+  mill: 'Жернова и колесо продаются за монеты, а маска открывает следующую загадку.',
+  minsk: 'Жетоны и детали сдаются за монеты, а ласты нужны для клада на Мальдивах.',
+  tsnyansk: 'Ключ и ребус ведут к сундуку на Мальдивах, остальное идёт в продажу.',
+  egypt: 'Меч-кладенец открывает путь в пирамиду, остальные находки продаются.',
+  swamps: 'Ребус с болота указывает на якорь на Мальдивах, находки продаются.',
+  maldives: 'Сокровища пиратов продаются за монеты, а кодовое слово открывает сундук на 100 000.',
+};
+
+/**
+ * Детали задания по его заголовку: [что вытащить, где лежит, чем вытащить, зачем].
+ * «Чем» — всегда конкретная снасть: какой магнит и какая верёвка.
+ * «Зачем» — что даёт предмет: монеты или проход на другую локацию.
+ */
+const QUEST_INFO = {
+  // --- Фонтаны Минска -----------------------------------------------------
+  'Достать монету 1980 года': [
+    'Советская монета 1980 года', 'На дне водоёма, на другой стороне фонтана',
+    'Любой магнит и бечёвка (вес 0,05 кг); бросок должен перелететь чашу фонтана',
+    'Даёт 250 монет и знакомит с игрой: прицел, бросок, вытягивание.',
+  ],
+
+  // --- Мальдивы -----------------------------------------------------------
+  'Оттащить разбитый корабль лебёдкой': [
+    'Разбитый корабль — его сдвигают с рифа',
+    'Риф справа от лагуны', 'Лебёдка из магазина; магнит и верёвка не нужны',
+    'Под килем открывается сундук с кодовым словом и 100 000 монет.',
+  ],
+  'Открыть сундук под килем': [
+    'Сундук под килем корабля', 'Под килем оттащенного корабля',
+    'Кодовое слово из подсказок сундука; магнит не нужен',
+    '100 000 монет — главный приз игры.',
+  ],
+  'Коралловый ключ «Чёрной Бороды»': [
+    'Коралловый ключ', 'В коралловом рифе, после оттаскивания корабля',
+    'Любой магнит и бечёвка (вес 0,3 кг)',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+  'Штурвал корабля': [
+    'Штурвал', 'На корпусе оттащенного корабля',
+    'Тап по корпусу; магнит и верёвка не нужны',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+  'Якорь «Чёрной жемчужины»': [
+    'Якорь «Чёрной жемчужины»', 'Мангровые корни на дальнем краю лагуны, справа',
+    'Ныряние с яхты или корабля: маска и пинпойнтер, потом «Кошка-трезубец» и стальной трос',
+    'Подтверждает ребус с болот; на лапе надпись, что ведёт к кладу. Монет не даёт.',
+  ],
+  'Мотор от лодки': [
+    'Мотор от лодки', 'На дне лагуны, у середины',
+    'Магнит N52 и стальной трос, здоровье больше 70%',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+  'Сундук Барбоссы': [
+    'Сундук Барбоссы', 'На дне лагуны, после боя с пиратами',
+    'Магнит от N35 и капроновая верёвка (вес 22 кг)',
+    '3 500 монет и последняя деталь пиратской коллекции.',
+  ],
+  'Искусственный глаз': [
+    'Искусственный глаз', 'В песке у берега, после первого погружения в жару',
+    'Ныряние с маской и пинпойнтером',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+  'Пиратский кортик': [
+    'Пиратский кортик', 'В рифе, после оттаскивания корабля',
+    'Любой магнит и бечёвка (вес 2,2 кг)',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+  'Чаша для рома': [
+    'Чаша для рома', 'В трюме корабля',
+    'Третий тап по корпусу; магнит не нужен',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+  'Пробки от рома': [
+    'Три пробки от рома', 'Плавают по лагуне',
+    'Любой магнит и бечёвка',
+    'Нужны все 3 для пиратской коллекции: монет не дают.',
+  ],
+  'Пряжка от пиратского ремня': [
+    'Пряжка от ремня', 'В песке у берега',
+    'Любой магнит и бечёвка',
+    'Деталь пиратской коллекции: монет не даёт.',
+  ],
+
+  // --- Старая мельница ----------------------------------------------------
+  'Снять глиняную табличку': [
+    'Глиняная табличка', 'На колесе мельницы',
+    'Магнит «Керамика» и бечёвка',
+    'Загадка на табличке открывает маску мельника.',
+  ],
+  'Достать маску мельника': [
+    'Маска мельника', 'На дне, её охраняет сом',
+    'Магнит от N35 и капроновая верёвка',
+    'Маска нужна для погружений на Мальдивах: с ней ныряют с яхты или корабля.',
+  ],
+  'Достать жернова': [
+    'Жернова', 'На дне у мельничного колеса',
+    'Магнит N35 или N52 и стальной трос',
+    'Коллекция мельницы: монет не дают.',
+  ],
+  'Достать колесо телеги': [
+    'Колесо старой телеги', 'На дне у берега',
+    'Любой магнит и пеньковая верёвка (вес 8,5 кг)',
+    'Коллекция мельницы: монет не даёт.',
+  ],
+  'Достать бронзовую птицу': [
+    'Бронзовый флюгер-птица', 'Среди пяти птиц на дне, одна бронзовая',
+    'Любой магнит и бечёвка (вес 4 кг)',
+    'Коллекция мельницы: железная птица не считается, монет не даёт.',
+  ],
+  'Достать горшочек с золотом': [
+    'Горшочек с золотом', 'На дне мельничного пруда',
+    'Ведро для находок; без него золото рассыпается',
+    'Даёт 2 500 монет.',
+  ],
+
+  // --- Водопады Минска ----------------------------------------------------
+  'Достать маятник башенных часов': [
+    'Маятник с гербом БССР', 'На дне у водопада',
+    'Магнит от N35 и пеньковая верёвка (вес 12 кг)',
+    'Коллекция Водопадов: монет не даёт.',
+  ],
+  'Достать «Kolobike»': [
+    'Стальной велосипед «Kolobike»', 'На дне у водопада',
+    'Только магнит N35 и капроновая верёвка',
+    'Коллекция Водопадов: монет не даёт.',
+  ],
+  'Достать гусеницу трактора МТЗ': [
+    'Гусеница трактора МТЗ', 'На дне у водопада',
+    'Магнит N52 и стальной трос, здоровье больше 70%',
+    'Коллекция Водопадов: монет не даёт.',
+  ],
+  'Достать табличку из водопада': [
+    'Металлическая табличка', 'Застряла в водопаде',
+    'Любой магнит и бечёвка (вес 3 кг)',
+    'Загадка открывает ласты — их берут на Мальдивы.',
+  ],
+  'Достать жетоны метро': [
+    'Горшочек с жетонами метро', 'На дне у водопада',
+    'Ведро для находок; без него жетоны высыпаются',
+    'Коллекция Водопадов: монет не даёт.',
+  ],
+  'Достать осколок фасада библиотеки': [
+    'Осколок стеклянного фасада', 'На дне у водопада',
+    'Магнит N52 и стальной трос, здоровье больше 70%',
+    'Коллекция Водопадов: монет не даёт.',
+  ],
+  'Достать бронзового «лягушонка»': [
+    'Бронзовый «лягушонок»', 'Под колесом трактора',
+    'Лебёдка — отодвинуть колесо, потом любой магнит и пеньковая верёвка',
+    'Коллекция Водопадов: монет не даёт.',
+  ],
+
+  // --- Цнянское водохранилище --------------------------------------------
+  'Найти массивный латунный ключ': [
+    'Латунный ключ', 'На дне у северного берега',
+    'Магнит от N35 и пеньковая верёвка (вес 1,4 кг)',
+    'Ключ открывает сундук на Мальдивах, в мангровых зарослях.',
+  ],
+  'Снять железную табличку со знака': [
+    'Табличка с ребусом', 'На знаке «Северный берег»',
+    'Тап по знаку; магнит не нужен',
+    'Ребус подсказывает, что ключ открывает сундук на Мальдивах.',
+  ],
+  'Достать дисковый телефонный аппарат': [
+    'Дисковый телефон', 'На дне водохранилища',
+    'Только магнит «Керамика»: N35 и N52 ломают клад',
+    'Коллекция Цнянки: монет не даёт.',
+  ],
+  'Достать янтарь с советской монетой': [
+    'Янтарь с монетой', 'На дне водохранилища',
+    'Магнит N52 и стальной трос',
+    'Коллекция Цнянки: монет не даёт.',
+  ],
+  'Найти педаль «Аиста» под скамейкой': [
+    'Педаль велосипеда «Аист»', 'Под скамейкой на острове',
+    'Пинпойнтер; без него педаль не найти',
+    'Коллекция Цнянки: монет не даёт.',
+  ],
+  'Найти сетку с бутылками': [
+    'Сетка с бутылками', 'В кустах рогоза у северного берега',
+    'Любой магнит и бечёвка (вес 3 кг)',
+    'Коллекция Цнянки: монет не даёт.',
+  ],
+
+  // --- Своровские болота --------------------------------------------------
+  'Снять золотую подкову с ольхи': [
+    'Золотая подкова', 'На ольхе над водой',
+    'Начни заброс и тапни по подкове; магнит не нужен',
+    'Даёт 1 200 монет.',
+  ],
+  'Снять табличку с ребусом': [
+    'Табличка с ребусом', 'На второй ольхе',
+    'Начни заброс и тапни по табличке; магнит не нужен',
+    'Ребус «Якорь» ведёт на Мальдивы, к мангровым корням.',
+  ],
+  'Прыгать по кочкам и есть клюкву': [
+    'Клюква на кочках', 'Кочки по всему болоту',
+    'Тап по мху и по ягодам; снасть не нужна',
+    'Клюква возвращает 7 здоровья, куст снова наливается.',
+  ],
+  'Унять бобра-плотника': [
+    'Бобр-плотник', 'У ольх на болоте',
+    'Тап по бревну; колокол тоже унимает бобра',
+    'Бобр валит ольхи, а брёвна перехватывают заброс.',
+  ],
+  'Поднять находки из водорослей': [
+    'Шесть находок из водорослей', 'Водоросли по всему болоту',
+    'Магнит от N35 и капроновая верёвка, для мотоцикла «Кошка-трезубец»',
+    'Колокол, сундук, пояс, браслет, ящик и мотоцикл дают от 800 до 3 200 монет.',
+  ],
+  'Серебряный пояс «Ефросиня»': [
+    'Серебряный пояс', 'В водорослях',
+    'Магнит от N35 и капроновая верёвка',
+    'Даёт 1 650 монет.',
+  ],
+  'Ольховый браслет с бриллиантами': [
+    'Ольховый браслет', 'В корнях ольхи',
+    'Пинпойнтер и капроновая верёвка',
+    'Даёт 2 400 монет.',
+  ],
+  'Сундук мельника': [
+    'Сундук мельника', 'Под корягой',
+    'Магнит N52 или «Кошка-трезубец», стальной трос, здоровье больше 60%',
+    'Даёт 1 500 монет.',
+  ],
+  'Ящик с плотницким инструментом': [
+    'Ящик с инструментом', 'Под бревном',
+    'Магнит от N35 и капроновая верёвка; сначала оттолкни бревно',
+    'Даёт 800 монет.',
+  ],
+  'Мотоцикл «Минск»': [
+    'Мотоцикл «Минск»', 'В водорослях у пирса',
+    '«Кошка-трезубец», стальной трос, здоровье больше 80%',
+    'Даёт 3 200 монет — самый дорогой трофей болот.',
+  ],
+
+  // --- Пляжи Египта -------------------------------------------------------
+  'Снять табличку с пирамиды': [
+    'Табличка с ребусом', 'На пирамиде',
+    'Начни заброс и тапни по табличке; магнит не нужен',
+    'Ребус открывает тайник с мечом-кладенцом.',
+  ],
+  'Разгадать ребус: крокодил, Н и Око Гора': [
+    'Слово-ответ', 'Ребус на табличке с пирамиды',
+    'Снасть не нужна: введи слово',
+    'Ответ НОЖ открывает тайник с мечом.',
+  ],
+  'Найти наконечник копья фараонов': [
+    'Железный наконечник копья', 'На дне среди кораллов',
+    'Любой магнит и бечёвка (вес 1,8 кг)',
+    'Коллекция Египта: монет не даёт.',
+  ],
+  'Найти бронзовый пояс с арабской надписью': [
+    'Бронзовый пояс', 'На песчаном дне',
+    'Магнит от N35 и пеньковая верёвка (вес 3,2 кг)',
+    'Коллекция Египта: монет не даёт.',
+  ],
+  'Найти печать с картушем Рамсеса II': [
+    'Свинцовая печать', 'У дальнего берега',
+    'Любой магнит и бечёвка (вес 0,6 кг)',
+    'Коллекция Египта: монет не даёт.',
+  ],
+  'Вытащить меч-кладенец из камня': [
+    'Меч-кладенец', 'В камне на дне',
+    'Магнит N52 и стальной трос',
+    'Меч разбивает мумию и открывает украшения на 4 500 монет.',
+  ],
+  'Вытащить мумию Тутмоса на берег': [
+    'Мумия Тутмоса', 'На дне, мурена мешает',
+    'Магнит N52 и стальной трос',
+    'В мумии украшения на 4 500 монет.',
+  ],
+  'Разбить мумию мечом и забрать украшения': [
+    'Украшения Тутмоса', 'Мумия на берегу',
+    'Меч-кладенец; кнопка в заданиях, магнит не нужен',
+    'Даёт 4 500 монет.',
+  ],
+
+  // --- Амстердамские мосты ------------------------------------------------
+  'Найти ключ и открыть ход': [
+    'Золотой ключ', 'Под ближней аркой',
+    'Магнит «Керамика» и бечёвка (вес 0,3 кг)',
+    'Ключ смыкает мост: открыт дальний берег с флюгером, сейфом и кладом.',
+  ],
+  'Достать флюгер-русалку': [
+    'Бронзовый флюгер в виде русалки', 'На дальней стороне канала',
+    'Магнит от N35 и пеньковая верёвка (вес 9,5 кг)',
+    'Коллекция Амстердама: монет не даёт.',
+  ],
+  'Достать велосипед со дна': [
+    'Велосипед со дна', 'На дне у моста',
+    'Магнит N35 или N52 и капроновая верёвка',
+    'Коллекция Амстердама: монет не даёт.',
+  ],
+  'Достать сейф беглого банкира': [
+    'Сейф банкира', 'На дне у дальней арки',
+    'Магнит N52 и стальной трос',
+    'Коллекция Амстердама: монет не даёт.',
+  ],
+  'Достать железную амфору': [
+    'Железная амфора', 'На дне канала',
+    'Магнит от N35 и пеньковая верёвка (вес 8,5 кг)',
+    'В амфоре карта с загадкой: она ведёт на Мальдивы к кладу пиратов.',
+  ],
+  'Достать ларец смотрителя': [
+    'Ларец смотрителя моста', 'Под дальней аркой',
+    'Магнит от N35 и пеньковая верёвка (вес 9 кг)',
+    'Даёт 2 600 монет.',
+  ],
+  'Сокровища пиратов на Мальдивах': [
+    'Сокровища пиратов', 'На дне лагуны Мальдив',
+    'Магнит от N35 и капроновая верёвка (вес 30 кг)',
+    'Даёт 6 000 монет — награда за разгаданную карту.',
+  ],
+};
+
+/** Список заданий: тап по строке раскрывает «что, где, чем, зачем». */
+function questRows(tasks, locId) {
+  const purpose = QUEST_PURPOSE[locId] || 'Находка продаётся за монеты.';
+  return tasks
+    .map((t) => {
+      const [what, where, tool, why] = QUEST_INFO[t.title] || [];
+      return `<div class="quest-task ${t.done ? 'done' : ''}" tabindex="0" role="button">
+        <i>${t.done ? '✓' : ''}</i>
+        <span><b>${t.title}</b><em>${t.hint}</em></span>
+        <span class="quest-detail">
+          <i><b>Что вытащить:</b> ${what || t.title}</i>
+          <i><b>Где лежит:</b> ${where || 'Место подсказано выше'}</i>
+          <i><b>Чем вытащить:</b> ${tool || 'Любой магнит и верёвка'}</i>
+          <i><b>Зачем:</b> ${why || purpose}</i>
+        </span>
+      </div>`;
+    })
+    .join('');
+}
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.el = {
+      hud: document.getElementById('hud'),
+      hudMoney: document.getElementById('hud-money'),
+      hudLocation: document.getElementById('hud-location'),
+      hudGear: document.getElementById('hud-gear'),
+      hudHp: document.getElementById('hud-hp'),
+      hudHpFill: document.getElementById('hud-hp-fill'),
+      hudWeather: document.getElementById('hud-weather'),
+      weatherCard: document.getElementById('l-weather'),
+      soundBtn: document.getElementById('btn-sound'),
+      gearBtn: document.getElementById('btn-gear'),
+      hudShop: document.getElementById('btn-hud-shop'),
+
+      heatPanel: document.getElementById('heat-panel'),
+      heatPct: document.getElementById('heat-pct'),
+      heatFill: document.getElementById('heat-fill'),
+      heatNote: document.getElementById('heat-note'),
+      coolBtn: document.getElementById('btn-cool'),
+
+      chest: document.getElementById('screen-chest'),
+      chestForm: document.getElementById('chest-form'),
+      chestInput: document.getElementById('chest-input'),
+      chestHint: document.getElementById('chest-hint'),
+      chestReward: document.getElementById('chest-reward'),
+      chestHints: document.getElementById('chest-hints'),
+      chestClose: document.getElementById('btn-chest-close'),
+
+      pirateQuiz: document.getElementById('pirate-quiz'),
+      pqEn: document.getElementById('pq-en'),
+      pqRu: document.getElementById('pq-ru'),
+      pqYes: document.getElementById('pq-yes'),
+      pqNo: document.getElementById('pq-no'),
+
+      weightPanel: document.getElementById('weight-panel'),
+      weight: document.getElementById('w-weight'),
+      durability: document.getElementById('w-durability'),
+      fill: document.getElementById('w-fill'),
+      hint: document.getElementById('w-hint'),
+
+      aimHint: document.getElementById('aim-hint'),
+      pullWrap: document.getElementById('pull-wrap'),
+      pullBtn: document.getElementById('btn-pull'),
+      pullLabel: document.getElementById('pull-label'),
+      pullFill: document.getElementById('pull-fill'),
+
+      map: document.getElementById('screen-map'),
+      route: document.getElementById('route'),
+      mapMoney: document.getElementById('map-money'),
+      mapProgress: document.getElementById('map-progress'),
+      mapBoat: document.getElementById('map-boat'),
+      mapDetail: document.getElementById('map-detail'),
+      travelBtn: document.getElementById('btn-travel'),
+      shopBtn: document.getElementById('btn-shop'),
+      resetBtn: document.getElementById('btn-reset'),
+      resetModal: document.getElementById('reset-modal'),
+      resetYes: document.getElementById('btn-reset-yes'),
+      resetNo: document.getElementById('btn-reset-no'),
+
+      shop: document.getElementById('screen-shop'),
+      shopMoney: document.getElementById('shop-money'),
+      shopMagnets: document.getElementById('shop-magnets'),
+      shopRopes: document.getElementById('shop-ropes'),
+      shopFood: document.getElementById('shop-food'),
+      shopGear: document.getElementById('shop-gear'),
+      shopHp: document.getElementById('shop-hp'),
+      shopHpFill: document.getElementById('shop-hp-fill'),
+      shopVessels: document.getElementById('shop-vessels'),
+      shopHint: document.getElementById('shop-hint'),
+      shopBack: document.getElementById('btn-shop-back'),
+      shopDone: document.getElementById('btn-shop-done'),
+
+      loadout: document.getElementById('screen-loadout'),
+      magnetCards: document.getElementById('magnet-cards'),
+      ropeCards: document.getElementById('rope-cards'),
+      magnetHint: document.getElementById('l-magnet-hint'),
+      ropeHint: document.getElementById('l-rope-hint'),
+      combo: document.getElementById('l-combo'),
+      money: document.getElementById('l-money'),
+      casts: document.getElementById('l-casts'),
+      locBest: document.getElementById('l-loc-best'),
+      locName: document.getElementById('l-loc-name'),
+      locTagline: document.getElementById('l-loc-tagline'),
+      locDesc: document.getElementById('l-loc-desc'),
+      boatLine: document.getElementById('l-boat'),
+      vesselCards: document.getElementById('vessel-cards'),
+      vesselHint: document.getElementById('l-vessel-hint'),
+      aboardBtn: document.getElementById('btn-aboard'),
+      quest: document.getElementById('l-quest'),
+      sailWrap: document.getElementById('sail-wrap'),
+      sailLeft: document.getElementById('btn-sail-left'),
+      sailRight: document.getElementById('btn-sail-right'),
+      diveWrap: document.getElementById('dive-wrap'),
+      diveBtn: document.getElementById('btn-dive'),
+      walkWrap: document.getElementById('walk-wrap'),
+      walkLeft: document.getElementById('btn-walk-left'),
+      walkRight: document.getElementById('btn-walk-right'),
+      rNote: document.getElementById('r-note'),
+      crossBtn: document.getElementById('btn-cross'),
+      riddleBtn: document.getElementById('btn-riddle'),
+
+      riddle: document.getElementById('screen-riddle'),
+      riddleForm: document.getElementById('riddle-form'),
+      riddleInput: document.getElementById('riddle-input'),
+      riddleHint: document.getElementById('riddle-hint'),
+      riddleSolved: document.getElementById('riddle-solved'),
+      riddleClose: document.getElementById('btn-riddle-close'),
+      riddleOverline: document.getElementById('riddle-overline'),
+      riddleTitle: document.getElementById('riddle-title'),
+      riddleMap: document.getElementById('riddle-map'),
+      riddleMask: document.getElementById('riddle-mask'),
+      riddleFins: document.getElementById('riddle-fins'),
+      riddleRebus: document.getElementById('riddle-rebus'),
+      riddleYakor: document.getElementById('riddle-yakor'),
+      riddleEgypt: document.getElementById('riddle-egypt'),
+      riddleFoot: document.getElementById('riddle-foot'),
+      readingBanner: document.getElementById('reading-banner'),
+      readingTime: document.getElementById('reading-time'),
+      readingEn: document.getElementById('reading-en'),
+      readingRu: document.getElementById('reading-ru'),
+      loadHp: document.getElementById('l-hp'),
+      loadHpFill: document.getElementById('l-hp-fill'),
+      startBtn: document.getElementById('btn-start'),
+      loadoutBack: document.getElementById('btn-loadout-back'),
+      loadoutShop: document.getElementById('btn-loadout-shop'),
+
+      result: document.getElementById('screen-result'),
+      rOverline: document.getElementById('r-overline'),
+      rTitle: document.getElementById('r-title'),
+      rSub: document.getElementById('r-sub'),
+      rLoot: document.getElementById('r-loot'),
+      rWeight: document.getElementById('r-weight'),
+      rPrice: document.getElementById('r-price'),
+      rGear: document.getElementById('r-gear'),
+      rCoins: document.getElementById('r-coins'),
+      againBtn: document.getElementById('btn-again'),
+      mapBtn: document.getElementById('btn-map'),
+
+      toast: document.getElementById('toast'),
+    };
+
+    this.toastTimer = 0;
+    this.readingShown = 0;
+    this.readingDeck = null;
+    this.readingPrev = -1;
+    this.readingStep = -1;
+    this.pickHandler = (e) => this.onPick(e);
+
+    this.bind();
+    this.syncSound();
+    this.updateMoney(game.coins);
+    this.updateHealth();
+    this.refreshHudLocation();
+  }
+
+  bind() {
+    for (const box of [this.el.magnetCards, this.el.ropeCards, this.el.shopMagnets, this.el.shopRopes]) {
+      box.addEventListener('click', this.pickHandler);
+    }
+
+    this.el.shopFood.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-food]');
+      if (!btn) return;
+      this.game.eatFood(btn.dataset.food);
+    });
+
+    this.el.shopGear.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-gear]');
+      if (!btn) return;
+      this.game.buyEquipment(btn.dataset.gear);
+    });
+
+    this.el.shopVessels.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-vessel]');
+      if (!btn) return;
+      const id = btn.dataset.vessel;
+      if (this.game.ownedVessels.has(id)) this.game.selectVessel(id);
+      else this.game.buyVessel(id);
+    });
+
+    this.el.vesselCards.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-vessel-select]');
+      if (!btn) return;
+      const id = btn.dataset.vesselSelect;
+      if (this.game.ownedVessels.has(id)) this.game.selectVessel(id);
+      else {
+        this.game.audio.fail();
+        this.game.ui.toast('Это судно ещё не куплено', 1500);
+        this.game.openShop();
+      }
+    });
+
+    this.el.aboardBtn.addEventListener('click', () => this.game.toggleAboard());
+
+    const stopSail = () => this.game.sail(0);
+    const bindSail = (btn, dir) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.game.audio.unlock();
+        this.game.sail(dir);
+      });
+      btn.addEventListener('pointerup', stopSail);
+      btn.addEventListener('pointercancel', stopSail);
+      btn.addEventListener('pointerleave', stopSail);
+    };
+    bindSail(this.el.sailLeft, -1);
+    bindSail(this.el.sailRight, 1);
+
+    if (this.el.diveBtn) {
+      this.el.diveBtn.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.toggleDive();
+      });
+    }
+
+    const stopWalk = () => this.game.walk(0);
+    const bindWalk = (btn, dir) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.game.audio.unlock();
+        this.game.walk(dir);
+      });
+      btn.addEventListener('pointerup', stopWalk);
+      btn.addEventListener('pointercancel', stopWalk);
+      btn.addEventListener('pointerleave', stopWalk);
+    };
+    bindWalk(this.el.walkLeft, -1);
+    bindWalk(this.el.walkRight, 1);
+
+    if (this.el.crossBtn) {
+      this.el.crossBtn.addEventListener('click', () => this.game.crossBridge());
+    }
+
+    if (this.el.riddleBtn) {
+      this.el.riddleBtn.addEventListener('click', () =>
+        this.game.openRiddle(this.resultRiddleMode || 'auto')
+      );
+    }
+    if (this.el.riddleForm) {
+      this.el.riddleForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const value = this.el.riddleInput.value;
+        if (this.game.solveRiddle(value)) {
+          this.el.riddleHint.textContent = '';
+        } else {
+          this.el.riddleHint.textContent = 'Не то. Перечитай загадку и попробуй ещё раз.';
+          this.el.riddleInput.classList.add('wrong');
+          setTimeout(() => this.el.riddleInput.classList.remove('wrong'), 600);
+          this.game.audio.fail();
+          this.game.haptic('error');
+        }
+      });
+    }
+    if (this.el.riddleClose) {
+      this.el.riddleClose.addEventListener('click', () => this.game.closeRiddle());
+    }
+
+    this.el.route.addEventListener('click', (e) => {
+      const node = e.target.closest('.route-node');
+      if (!node) return;
+      this.game.selectLocation(node.dataset.id);
+    });
+
+    this.el.startBtn.addEventListener('click', () => {
+      this.game.audio.unlock();
+      this.game.audio.ui();
+      this.game.startCast();
+    });
+
+    this.el.travelBtn.addEventListener('click', () => {
+      this.game.audio.ui();
+      if (this.game.state !== 'map') return;
+      const sel = this.game.selectedLocation;
+      if (this.game.unlocked.has(sel.id) && sel.id === this.game.locationId) {
+        // Выход с карты: новая погода и свежие клады на дне.
+        this.game.enterLocation();
+      } else {
+        this.game.mapAction();
+      }
+    });
+
+    this.el.shopBtn.addEventListener('click', () => this.game.openShop());
+    if (this.el.resetBtn) this.el.resetBtn.addEventListener('click', () => this.openReset());
+    if (this.el.resetNo) this.el.resetNo.addEventListener('click', () => this.closeReset());
+    if (this.el.resetYes) this.el.resetYes.addEventListener('click', () => this.game.startOver());
+    if (this.el.resetModal) {
+      // Тап по затемнению закрывает окно: случайный сброс исключён.
+      this.el.resetModal.addEventListener('click', (e) => {
+        if (e.target === this.el.resetModal) this.closeReset();
+      });
+    }
+    this.el.loadoutShop.addEventListener('click', () => this.game.openShop());
+    this.el.shopBack.addEventListener('click', () => this.game.closeShop());
+    this.el.shopDone.addEventListener('click', () => this.game.closeShop());
+    this.el.loadoutBack.addEventListener('click', () => {
+      this.game.audio.ui();
+      this.game.toMap();
+    });
+
+    this.el.againBtn.addEventListener('click', () => {
+      this.game.audio.ui();
+      this.game.retryCast();
+    });
+    this.el.mapBtn.addEventListener('click', () => {
+      this.game.audio.ui();
+      this.game.toMap();
+    });
+
+    this.el.pullBtn.addEventListener('click', () => {
+      this.game.audio.unlock();
+      this.game.pullRope();
+    });
+
+    if (this.el.coolBtn) {
+      this.el.coolBtn.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.coolDown();
+      });
+    }
+
+    if (this.el.chestClose) {
+      this.el.chestClose.addEventListener('click', () => this.game.closeChest());
+    }
+    if (this.el.chestForm) {
+      this.el.chestForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const value = this.el.chestInput.value;
+        if (this.game.solveChest(value)) {
+          this.el.chestHint.textContent = '';
+          this.el.chestInput.classList.remove('wrong');
+        } else {
+          this.el.chestHint.textContent = 'Не то слово. Купи подсказку или прислушайся к жаре.';
+          this.el.chestInput.classList.add('wrong');
+          setTimeout(() => this.el.chestInput.classList.remove('wrong'), 600);
+          this.game.audio.fail();
+          this.game.haptic('error');
+        }
+      });
+    }
+    if (this.el.chestHints) {
+      this.el.chestHints.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-hint]');
+        if (!btn) return;
+        this.game.audio.ui();
+        this.game.buyChestHint(Number(btn.dataset.hint));
+      });
+    }
+
+    if (this.el.pqYes) {
+      this.el.pqYes.addEventListener('click', () => this.game.answerPirate(true));
+    }
+    if (this.el.pqNo) {
+      this.el.pqNo.addEventListener('click', () => this.game.answerPirate(false));
+    }
+
+    this.el.gearBtn.addEventListener('click', () => this.game.openLoadoutFromHud());
+    if (this.el.hudShop) {
+      this.el.hudShop.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.game.openShopFromHud();
+      });
+    }
+    this.el.soundBtn.addEventListener('click', () => {
+      this.game.audio.unlock();
+      this.game.audio.setMuted(!this.game.audio.muted);
+      this.syncSound();
+    });
+
+    // Задание раскрывается по тапу: что вытащить, зачем и чем.
+    if (this.el.quest) {
+      this.el.quest.addEventListener('click', (e) => {
+        const task = e.target.closest('.quest-task');
+        if (task) task.classList.toggle('open');
+      });
+    }
+  }
+
+  onPick(e) {
+    const card = e.target.closest('.card');
+    if (!card) return;
+    const { kind, id } = card.dataset;
+    const owned =
+      kind === 'magnet' ? this.game.ownedMagnets.has(id) : this.game.ownedRopes.has(id);
+
+    if (this.game.state === 'shop') {
+      this.game.buyGear(kind, id);
+      return;
+    }
+    if (!owned) {
+      this.game.audio.ui();
+      this.game.toast('Сначала купите снасть в магазине', 1500);
+      this.game.openShop();
+      return;
+    }
+    this.game.equip(kind, id);
+    this.game.audio.ui();
+    this.refreshLoadout();
+  }
+
+  syncSound() {
+    const muted = this.game.audio.muted;
+    this.el.soundBtn.classList.toggle('muted', muted);
+    const wave = document.getElementById('sound-wave');
+    if (wave) wave.style.display = muted ? 'none' : '';
+  }
+
+  // --- деньги и HUD -------------------------------------------------------
+
+  updateMoney(coins) {
+    const text = fmtCoins(coins);
+    this.el.hudMoney.textContent = text;
+    this.el.mapMoney.textContent = text;
+    this.el.shopMoney.textContent = text;
+    this.el.money.textContent = text;
+  }
+
+  refreshHudLocation() {
+    const loc = this.game.location;
+    this.el.hudLocation.innerHTML = `${locIcon(loc.id)}<span>${loc.short}</span>`;
+  }
+
+  updateHudGear() {
+    const m = this.game.player.magnet;
+    const r = this.game.player.rope;
+    if (!m || !r) return;
+    this.el.hudGear.innerHTML = `<b>${m.name}</b><span class="sep">·</span>${r.name}`;
+  }
+
+  /** Здоровье: чип в HUD, полоса в лоадауте и магазине. */
+  updateHealth() {
+    const game = this.game;
+    const max = game.maxHealth;
+    const hp = Math.max(0, Math.min(max, game.health));
+    const pct = max > 0 ? Math.round((hp / max) * 100) : 0;
+    const color = pct > 60 ? '#5fd97b' : pct > 30 ? '#ffb545' : '#ff5b48';
+
+    this.el.hudHp.textContent = String(Math.round(hp));
+    this.el.hudHpFill.style.width = `${pct}%`;
+    this.el.hudHpFill.style.background = color;
+    this.el.hudHp.parentElement.classList.toggle('low', pct <= 30);
+    // На нуле сердечко мигает до первой еды.
+    this.el.hudHp.parentElement.classList.toggle('zero', hp <= 0);
+
+    if (this.el.shopHp) this.el.shopHp.textContent = `${Math.round(hp)} / ${max}`;
+    if (this.el.shopHpFill) {
+      this.el.shopHpFill.style.width = `${pct}%`;
+      this.el.shopHpFill.style.background = color;
+    }
+    if (this.el.loadHp) this.el.loadHp.textContent = `${Math.round(hp)} / ${max}`;
+    if (this.el.loadHpFill) {
+      this.el.loadHpFill.style.width = `${pct}%`;
+      this.el.loadHpFill.style.background = color;
+    }
+  }
+
+  // --- карта --------------------------------------------------------------
+
+  showMap() {
+    this.hideScreens();
+    this.el.map.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    this.refreshMap();
+  }
+
+  refreshMap() {
+    const game = this.game;
+
+    this.el.route.innerHTML = LOCATIONS.map((loc, i) => {
+      const unlocked = game.unlocked.has(loc.id);
+      const selected = loc.id === game.selectedId;
+      const here = loc.id === game.locationId;
+      const stat = game.locationStats[loc.id];
+      const meta = !unlocked
+        ? loc.requiresBoat && !game.boat
+          ? 'нужна лодка'
+          : `${fmtCoins(priceOf(loc.id))} монет`
+        : here
+          ? 'вы здесь'
+          : stat && stat.best > 0
+            ? `лучший улов ${fmtKg(stat.best)} кг`
+            : 'открыто';
+
+      return `<button class="route-node ${selected ? 'selected' : ''} ${
+        unlocked ? 'open' : 'locked'
+      }" type="button" data-id="${loc.id}">
+        <span class="node-dot">${locIcon(loc.id)}</span>
+        <span class="node-body">
+          <span class="node-name">${loc.name}</span>
+          <span class="node-meta">${meta}</span>
+        </span>
+        <span class="node-index">${String(i + 1).padStart(2, '0')}</span>
+      </button>`;
+    }).join('');
+
+    const sel = game.selectedLocation;
+    const unlocked = game.unlocked.has(sel.id);
+    const stat = game.locationStats[sel.id];
+    const here = sel.id === game.locationId;
+
+    this.el.mapProgress.textContent = `Открыто ${game.unlocked.size} из ${LOCATIONS.length}`;
+    this.el.mapBoat.textContent = game.boat ? 'Лодка в ангаре' : 'Лодки ещё нет';
+
+    this.el.mapDetail.innerHTML = `
+      <div class="detail-head">
+        <span class="detail-badge">${locIcon(sel.id)}</span>
+        <div>
+          <h3>${sel.name}</h3>
+          <p class="detail-tagline">${sel.tagline}</p>
+        </div>
+      </div>
+      <p class="detail-desc">${sel.desc}</p>
+      <div class="detail-stats">
+        <div><span class="dim">Лучший улов</span><b>${stat && stat.best > 0 ? `${fmtKg(stat.best)} кг` : '—'}</b></div>
+        <div><span class="dim">Забросов</span><b>${stat ? stat.casts : 0}</b></div>
+        <div><span class="dim">Статус</span><b>${here ? 'вы здесь' : unlocked ? 'открыто' : 'закрыто'}</b></div>
+      </div>`;
+
+    let label = 'В ПУТЬ';
+    let cls = 'primary-btn';
+    if (!unlocked) {
+      if (sel.requiresBoat && !game.boat) {
+        label = 'НУЖНА ЛОДКА';
+        cls = 'primary-btn warn-btn';
+      } else {
+        label = `ОТКРЫТЬ · ${fmtCoins(priceOf(sel.id))}`;
+        cls = 'primary-btn unlock-btn';
+      }
+    } else if (here) {
+      label = 'К СНАРЯЖЕНИЮ';
+    }
+    this.el.travelBtn.textContent = label;
+    this.el.travelBtn.className = cls;
+
+    this.updateMoney(game.coins);
+  }
+
+  // --- магазин ------------------------------------------------------------
+
+  showShop() {
+    this.hideScreens();
+    this.el.shop.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    this.refreshShop();
+  }
+
+  refreshShop() {
+    const game = this.game;
+
+    this.el.shopMagnets.innerHTML = MAGNETS.map((m) =>
+      shopCardHTML(m, 'magnet', {
+        equipped: game.player.magnet && game.player.magnet.id === m.id,
+        owned: game.ownedMagnets.has(m.id),
+        affordable: game.coins >= priceOf(m.id),
+      })
+    ).join('');
+
+    this.el.shopRopes.innerHTML = ROPES.map((r) =>
+      shopCardHTML(r, 'rope', {
+        equipped: game.player.rope && game.player.rope.id === r.id,
+        owned: game.ownedRopes.has(r.id),
+        affordable: game.coins >= priceOf(r.id),
+      })
+    ).join('');
+
+    this.el.shopVessels.innerHTML = VESSELS.map((v) => {
+      const owned = game.ownedVessels.has(v.id);
+      const current = game.vesselId === v.id;
+      const affordable = game.coins >= priceOf(v.id);
+      return `<div class="vessel-card ${owned ? 'owned' : affordable ? 'buyable' : 'poor'} ${
+        current ? 'current' : ''
+      }">
+        ${vesselIcon(v)}
+        <div class="vessel-text">
+          <b>${v.name}</b>
+          <span class="dim">+${Math.round(v.rangeBonus * 100)}% к дальности · ${v.tag}</span>
+          <span class="vessel-desc">${v.desc}</span>
+        </div>
+        <button class="vessel-buy" data-vessel="${v.id}" type="button" ${
+          current ? 'disabled' : ''
+        }>${current ? 'ВЫБРАНО' : owned ? 'ВЫБРАТЬ' : coinHTML(priceOf(v.id))}</button>
+      </div>`;
+    }).join('');
+
+    // Еда: эффект скрыт, пока игрок не купил её хотя бы раз. Вид карточки тоже
+    // нейтральный — иначе цвет выдаёт вредную еду.
+    this.el.shopFood.innerHTML = FOOD.map((f) => {
+      const known = game.foodKnown(f.id);
+      const affordable = game.coins >= priceOf(f.id);
+      const cls = known ? (f.good ? 'good' : 'junk') : 'unknown';
+      return `<div class="food-card ${cls}">
+        <div class="food-head">
+          <b>${f.name}</b>
+          <span class="food-hp">${known ? `${f.health > 0 ? '+' : ''}${f.health} HP` : '? ? ?'}</span>
+        </div>
+        <span class="food-tag">${known ? f.tag : 'Эффект неизвестен'}</span>
+        <button class="food-buy ${affordable ? '' : 'poor'}" data-food="${f.id}" type="button">
+          ${coinHTML(priceOf(f.id))}
+        </button>
+      </div>`;
+    }).join('');
+
+    this.el.shopGear.innerHTML = GEAR_ITEMS.map((g) => {
+      const owned = game.ownedGear.has(g.id);
+      return `<div class="gear-card ${owned ? 'owned' : ''}">
+        ${gearIcon(g.icon)}
+        <div class="gear-text">
+          <b>${g.name}</b>
+          <span class="gear-effect">${g.effect}</span>
+          <span class="gear-desc">${g.desc}</span>
+        </div>
+        <button class="gear-buy" data-gear="${g.id}" type="button" ${owned ? 'disabled' : ''}>
+          ${owned ? 'ЕСТЬ' : coinHTML(priceOf(g.id))}
+        </button>
+      </div>`;
+    }).join('');
+
+    this.el.shopHint.textContent = game.boat
+      ? 'Флот в ангаре. Судно выбирается в снаряжении, там же можно сесть за вёсла.'
+      : 'Снасть надевается сразу, еда съедается сразу. Эффект еды открывается после первой покупки.';
+
+    this.updateMoney(game.coins);
+    this.updateHealth();
+  }
+
+  // --- карта с загадкой ---------------------------------------------------
+
+  showRiddle(mode = 'map') {
+    this.hideScreens();
+    this.el.toast.classList.remove('show');
+    clearTimeout(this.toastTimer);
+    this.el.riddle.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    this.refreshRiddle(mode);
+  }
+
+  refreshRiddle(mode) {
+    const game = this.game;
+    const mask = mode === 'mask' || (!mode && game.riddleMode === 'mask');
+    const fins = !mask && (mode === 'fins' || (!mode && game.riddleMode === 'fins'));
+    const rebus =
+      !mask && !fins && (mode === 'rebus' || (!mode && game.riddleMode === 'rebus'));
+    const egypt =
+      !mask && !fins && !rebus && (mode === 'egypt' || (!mode && game.riddleMode === 'egypt'));
+    const yakor =
+      !mask &&
+      !fins &&
+      !rebus &&
+      !egypt &&
+      (mode === 'yakor' || (!mode && game.riddleMode === 'yakor'));
+    const solved = mask
+      ? game.millQuest.maskRiddle
+      : fins
+        ? game.minskQuest.finsRiddle
+        : rebus
+          ? game.tsnyanskQuest.rebus
+          : egypt
+            ? game.egyptQuest.rebus
+            : yakor
+              ? game.swampQuest.rebus
+              : game.quest.mapSolved;
+
+    if (this.el.riddleMap)
+      this.el.riddleMap.classList.toggle('hidden', mask || fins || rebus || egypt || yakor);
+    if (this.el.riddleMask) this.el.riddleMask.classList.toggle('hidden', !mask);
+    if (this.el.riddleFins) this.el.riddleFins.classList.toggle('hidden', !fins);
+    if (this.el.riddleRebus) this.el.riddleRebus.classList.toggle('hidden', !rebus);
+    if (this.el.riddleYakor) this.el.riddleYakor.classList.toggle('hidden', !yakor);
+    if (this.el.riddleEgypt) this.el.riddleEgypt.classList.toggle('hidden', !egypt);
+    if (this.el.riddleOverline) {
+      this.el.riddleOverline.textContent = mask
+        ? 'Глиняная табличка'
+        : fins
+          ? 'Табличка из водопада'
+          : rebus
+            ? 'Железная табличка'
+            : yakor
+              ? 'Табличка с ольхи'
+              : egypt
+                ? 'Табличка с пирамиды'
+                : 'Железная амфора';
+    }
+    if (this.el.riddleTitle) {
+      this.el.riddleTitle.textContent = mask
+        ? 'ЗАГАДКА МЕЛЬНИКА'
+        : fins
+          ? 'ЗАГАДКА У ВОДОПАДА'
+          : rebus
+            ? 'РЕБУС СО ЗНАКА'
+            : yakor
+              ? 'РЕБУС С БОЛОТА'
+              : egypt
+                ? 'РЕБУС С ПИРАМИДЫ'
+                : 'КАРТА С ЗАГАДКОЙ';
+    }
+
+    if (this.el.riddleSolved) {
+      this.el.riddleSolved.innerHTML = mask
+        ? '<b>МАСКА</b><p>Маска мельника ждёт на дне под сомом. Нырни магнитом и прогони рыбу.</p>'
+        : fins
+          ? '<b>ЛАСТЫ</b><p>Ласты пригодятся для поиска клада на Мальдивах. Без них сундук пиратов не найти.</p>'
+          : rebus
+            ? '<b>КЛЮЧ</b><p>Ключ от сундука лежит на дне Цнянки. Сам сундук ждёт на Мальдивах, в мангровых зарослях.</p>'
+            : yakor
+              ? '<b>ЯКОРЬ</b><p>ЯК без «к» + КОРА без «ра» + Р + Ь = ЯКОРЬ. На обороте процарапано: «Якорь на Мальдивах возле мангровых зарослей».</p>'
+              : egypt
+                ? '<b>НОЖ</b><p>Это меч-кладенец. Он торчит из камня на дне: нужен магнит N52 и стальной трос. Вытащи меч, найди мумию Тутмоса и разбей её.</p>'
+                : '<b>МАЛЬДИВЫ</b><p>Отправляйся на Мальдивы, чтобы достать сокровища пиратов.</p>';
+      this.el.riddleSolved.classList.toggle('hidden', !solved);
+    }
+    if (this.el.riddleForm) this.el.riddleForm.classList.toggle('hidden', solved);
+    if (this.el.riddleHint) this.el.riddleHint.textContent = '';
+    if (this.el.riddleFoot) {
+      this.el.riddleFoot.textContent = mask
+        ? solved
+          ? 'Загадка разгадана — маска ждёт на дне, под сомом.'
+          : 'Буквы М и А, скамейка без средней ножки и молоточек — четыре подсказки.'
+        : fins
+          ? solved
+            ? 'Загадка разгадана — ласты пригодятся на Мальдивах.'
+            : 'Лампочка с «ЛА», стакан и буква «Ы» — три подсказки.'
+          : rebus
+            ? solved
+              ? 'Ребус разгадан — ключ ждёт на дне водохранилища.'
+              : 'Зачёркнутая «В» и чашка — две подсказки. Что останется от слова?'
+            : yakor
+              ? solved
+                ? 'Ребус разгадан — якорь ждёт на Мальдивах, возле мангровых зарослей.'
+                : 'Як без последней буквы, кора без «ра», плюс Р и Ь. Что получится?'
+              : egypt
+                ? solved
+                  ? 'Ребус разгадан — меч блеснул в камне на дне.'
+                  : 'У фараона был жезл, у воина — это. Око Гора — вторая часть.'
+                : 'Четыре рисунка — четыре части слова. Сложи его и прочитай край.';
+    }
+    if (this.el.riddleInput) {
+      this.el.riddleInput.classList.remove('wrong');
+      this.el.riddleInput.placeholder = 'впиши отгадку';
+      if (!solved) this.el.riddleInput.value = '';
+    }
+  }
+
+  // --- снаряжение ---------------------------------------------------------
+
+  showLoadout() {
+    this.hideScreens();
+    this.el.loadout.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    this.refreshLoadout();
+  }
+
+  refreshLoadout() {
+    const game = this.game;
+    const magnet = game.player.magnet;
+    const rope = game.player.rope;
+    const loc = game.location;
+    const stat = game.locationStats[loc.id];
+
+    this.el.magnetCards.innerHTML = MAGNETS.map((m) =>
+      cardHTML(m, 'magnet', {
+        equipped: magnet && magnet.id === m.id,
+        owned: game.ownedMagnets.has(m.id),
+      })
+    ).join('');
+    this.el.ropeCards.innerHTML = ROPES.map((r) =>
+      cardHTML(r, 'rope', {
+        equipped: rope && rope.id === r.id,
+        owned: game.ownedRopes.has(r.id),
+      })
+    ).join('');
+
+    this.el.locName.textContent = loc.name;
+    this.el.locTagline.textContent = loc.tagline;
+    this.el.locDesc.textContent = loc.desc;
+
+    if (magnet) this.el.magnetHint.textContent = magnet.tag || '';
+    if (rope) this.el.ropeHint.textContent = rope.tag || '';
+
+    this.el.money.textContent = fmtCoins(game.coins);
+    this.el.casts.textContent = String(stat ? stat.casts : 0);
+    this.el.locBest.textContent = stat && stat.best > 0 ? `${fmtKg(stat.best)} кг` : '—';
+
+    if (magnet && rope) {
+      const capacity = Math.min(game.pullForce, game.ropeCapacity);
+      const hpPct = Math.round((game.health / game.maxHealth) * 100);
+      const tail =
+        hpPct <= WORLD.lowHealth
+          ? '<span class="danger">бросок слабый — поешь</span>'
+          : 'силы в норме';
+      this.el.combo.innerHTML = `<b>${magnet.name}</b> + <b>${rope.name}</b> · длина ${rope.length} м · до <b>${capacity} кг</b><br>Здоровье ${hpPct}% — ${tail}`;
+    }
+
+    const vessel = game.vessel;
+    const bike = !vessel && game.isLake && game.bikeOwned;
+    this.el.boatLine.innerHTML = vessel
+      ? `<span class="boat-state on">${game.aboard ? `${vessel.name} на воде` : `${vessel.name} у берега`}</span><span class="dim">+${Math.round(
+          vessel.rangeBonus * 100
+        )}% к дальности</span>`
+      : bike
+        ? `<span class="boat-state ${game.aboard ? 'on' : ''}">${
+            game.aboard ? 'Велосипед на дамбе' : 'Велосипед у берега'
+          }</span><span class="dim">переправа по дамбе без лодки</span>`
+        : `<span class="boat-state">Без судна</span><span class="dim">Дальность обычная · транспорт в магазине</span>`;
+
+    this.el.vesselCards.innerHTML = VESSELS.map((v) => {
+      const owned = game.ownedVessels.has(v.id);
+      const current = game.vesselId === v.id;
+      return `<button class="vessel-chip ${current ? 'current' : ''} ${
+        owned ? '' : 'locked'
+      }" type="button" data-vessel-select="${v.id}">
+        ${vesselIcon(v)}
+        <span><b>${v.name}</b><i>${
+          owned ? `+${Math.round(v.rangeBonus * 100)}%` : `купить · ${fmtCoins(priceOf(v.id))}`
+        }</i></span>
+      </button>`;
+    }).join('');
+
+    // На Цнянке с купленной лодкой можно ехать и на велосипеде — тогда
+    // кнопка должна снимать с велосипеда, а не с лодки.
+    const onBike = game.isLake && game.aboard && game.lake.riding === 'bike';
+    const canBike = game.isLake && game.bikeOwned;
+    this.el.aboardBtn.textContent = onBike
+      ? 'СОЙТИ С ВЕЛОСИПЕДА'
+      : vessel
+        ? game.aboard
+          ? 'ВЫЙТИ НА БЕРЕГ'
+          : 'СЕСТЬ В ЛОДКУ'
+        : bike
+          ? game.aboard
+            ? 'СОЙТИ С ВЕЛОСИПЕДА'
+            : 'СЕСТЬ НА ВЕЛОСИПЕД'
+          : 'СУДНА НЕТ';
+    this.el.aboardBtn.disabled = !vessel && !bike && !canBike;
+    this.el.aboardBtn.classList.toggle('on', game.aboard);
+    this.el.vesselHint.textContent = vessel
+      ? game.aboard
+        ? 'заброс с борта'
+        : 'заброс с берега'
+      : bike
+        ? game.aboard
+          ? 'едет по дамбе'
+          : 'переправа по дамбе'
+        : 'флот ещё не куплен';
+
+    this.refreshQuest();
+    this.updateWeather();
+
+    this.updateHudGear();
+    this.refreshHudLocation();
+    this.updateMoney(game.coins);
+    this.updateHealth();
+  }
+
+  /** Задания Амстердама и пиратский клад Мальдив. */
+  refreshQuest() {
+    const el = this.el.quest;
+    if (!el) return;
+    const game = this.game;
+    const q = game.quest;
+
+    // --- Мальдивы: корабль, сундук, жара и пиратские находки ----------------
+    if (game.location.id === 'maldives') {
+      const mq = game.maldivesQuest;
+      const hasWinch = game.ownedGear.has('gear_winch');
+      const tasks = [
+        {
+          done: mq.wreckTowed,
+          title: 'Оттащить разбитый корабль лебёдкой',
+          hint: mq.wreckTowed
+            ? 'Корабль оттащен, под килем виден сундук'
+            : hasWinch
+              ? 'Нажми на корабль — лебёдка потянет его с рифа'
+              : 'Купи лебёдку в магазине',
+        },
+        {
+          done: mq.chestOpen,
+          title: 'Открыть сундук под килем',
+          hint: mq.chestOpen
+            ? 'Сундук открыт: 100 000 монет получены'
+            : mq.wreckTowed
+              ? 'Нажми на сундук — введи кодовое слово. Подсказки покупаются'
+              : 'Сначала оттащи корабль',
+        },
+        {
+          done: mq.coralKey,
+          title: 'Коралловый ключ «Чёрной Бороды»',
+          hint: mq.coralKey ? 'Ключ найден' : 'В кораллах после оттаскивания корабля',
+        },
+        {
+          done: mq.wheel,
+          title: 'Штурвал корабля',
+          hint: mq.wheel ? 'Штурвал снят' : 'На оттащенном корабле — нажми на корпус',
+        },
+        {
+          done: mq.anchor,
+          title: 'Якорь «Чёрной жемчужины»',
+          hint: mq.anchor
+            ? 'Якорь поднят'
+            : !game.swampQuest.rebus
+              ? 'Сначала разгадай ребус на Своровских болотах — он укажет на якорь'
+              : game.canDive
+                ? 'Мангровые заросли на дальнем краю лагуны: подплыви и нажми «НЫРНУТЬ» — якорь в корнях'
+                : 'Нужны яхта или корабль, маска и пинпойнтер — тогда ныряй у мангровых зарослей справа',
+        },
+        {
+          done: mq.motor,
+          title: 'Мотор от лодки',
+          hint: mq.motor ? 'Мотор поднят' : 'На дне: магнит N52, стальной трос и здоровье 70%+',
+        },
+        {
+          done: mq.barbossa,
+          title: 'Сундук Барбоссы',
+          hint: mq.barbossa
+            ? 'Сундук Барбоссы поднят'
+            : mq.piratesWon
+              ? 'Пираты ушли — сундук лежит на дне'
+              : 'Отбейся от пиратов бутылками-словами',
+        },
+        {
+          done: mq.eye,
+          title: 'Искусственный глаз',
+          hint: mq.eye ? 'Глаз найден' : 'Окунись первый раз в жару — глаз вымоет в песок',
+        },
+        {
+          done: mq.cutlass,
+          title: 'Пиратский кортик',
+          hint: mq.cutlass ? 'Кортик вытащен' : 'В рифе после оттаскивания корабля',
+        },
+        {
+          done: mq.goblet,
+          title: 'Чаша для рома',
+          hint: mq.goblet ? 'Чаша в коллекции' : 'В трюме корабля — третий тап по корпусу',
+        },
+        {
+          done: mq.corks >= 3,
+          title: 'Пробки от рома',
+          hint: `Собрано: ${mq.corks} из 3 — вылавливай магнитом`,
+        },
+        {
+          done: mq.buckle,
+          title: 'Пряжка от пиратского ремня',
+          hint: mq.buckle ? 'Пряжка найдена' : 'В песке у берега',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const allDone = doneCount === tasks.length;
+      const rows = questRows(tasks, game.location.id);
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${allDone ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Мальдивы</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        ${
+          mq.wreckTowed && !mq.chestOpen
+            ? '<button class="quest-btn quest-chest" type="button">ОТКРЫТЬ СУНДУК С КОДОМ</button>'
+            : ''
+        }
+        <span class="quest-tail">🌡 Жара: ныряй каждые 2 минуты · пираты кидают бутылки со словами — в лодке магнит бросать нельзя. ⚓ Якорь «Чёрной жемчужины» лежит в мангровых корнях справа: его берут только нырянием с пинпойнтером.</span>`;
+
+      const chest = el.querySelector('.quest-chest');
+      if (chest) chest.addEventListener('click', () => game.openWreckChest());
+      return;
+    }
+
+    // --- Старая мельница ---------------------------------------------------
+    if (game.location.id === 'mill') {
+      const q = game.millQuest;
+      const tasks = [
+        {
+          done: q.tablet,
+          title: 'Снять глиняную табличку',
+          hint: q.tablet
+            ? q.maskRiddle
+              ? 'Загадка разгадана: Маска'
+              : 'Табличка в руках — открой и разгадай'
+            : 'На колесе мельницы — попади метким броском',
+        },
+        {
+          done: q.mask,
+          title: 'Достать маску мельника',
+          hint: q.mask
+            ? 'Маска поднята со дна'
+            : q.maskRiddle
+              ? q.catfish
+                ? 'Сом уплыл — подцепи маску магнитом'
+                : 'Сом охраняет: нужен тяжёлый магнит'
+              : 'Сначала разгадай табличку',
+        },
+        {
+          done: q.millstone,
+          title: 'Достать жернова',
+          hint: q.millstone
+            ? 'Жернова на берегу'
+            : 'Нужен N35/N52, стальной трос и больше 80% здоровья',
+        },
+        {
+          done: q.wheel,
+          title: 'Достать колесо телеги',
+          hint: q.wheel ? 'Колесо на берегу' : 'Любой трос и магнит',
+        },
+        {
+          done: q.bird,
+          title: 'Достать бронзовую птицу',
+          hint: q.bird ? 'Бронзовый флюгер найден' : 'Среди пяти птиц на дне — одна бронзовая',
+        },
+        {
+          done: q.gold,
+          title: 'Достать горшочек с золотом',
+          hint: q.gold ? 'Золото поднято в ведре: +2 500 монет' : 'Нужно ведро для находок',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const allDone = doneCount === tasks.length;
+      const rows = questRows(tasks, game.location.id);
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${allDone ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Старая мельница</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        ${
+          q.tablet
+            ? `<button class="quest-btn quest-riddle" type="button">${
+                q.maskRiddle ? 'ОТКРЫТЬ ТАБЛИЧКУ' : 'ОТКРЫТЬ ТАБЛИЧКУ С ЗАГАДКОЙ'
+              }</button>`
+            : ''
+        }
+        ${
+          game.aboard
+            ? '<span class="quest-tail">С мельницы летят мешки с мукой — уворачивайся вёслами.</span>'
+            : ''
+        }`;
+
+      const riddle = el.querySelector('.quest-riddle');
+      if (riddle) riddle.addEventListener('click', () => game.openRiddle('mask'));
+      return;
+    }
+
+    // --- Водопады Минска ---------------------------------------------------
+    if (game.location.id === 'minsk') {
+      const q = game.minskQuest;
+      const hasWinch = game.ownedGear.has('gear_winch');
+      const tasks = [
+        {
+          done: q.pendulum,
+          title: 'Достать маятник башенных часов',
+          hint: q.pendulum ? 'Маятник с гербом БССР на берегу' : 'Лежит на дне у водопада',
+        },
+        {
+          done: q.kolobike,
+          title: 'Достать «Kolobike»',
+          hint: q.kolobike
+            ? 'Стальной велосипед поднят'
+            : 'Только магнит N35 и капроновая верёвка. Щука мешает',
+        },
+        {
+          done: q.track,
+          title: 'Достать гусеницу трактора МТЗ',
+          hint: q.track
+            ? 'Гусеница на берегу'
+            : 'Стальной трос, магнит N52 и здоровье больше 70%',
+        },
+        {
+          done: q.tablet,
+          title: 'Достать табличку из водопада',
+          hint: q.tablet
+            ? q.finsRiddle
+              ? 'Загадка разгадана: Ласты'
+              : 'Табличка в руках — открой и разгадай'
+            : 'Застряла в водопаде, без ограничений',
+        },
+        {
+          done: q.tokens,
+          title: 'Достать жетоны метро',
+          hint: q.tokens
+            ? 'Жетоны с буквой «М» в ведре'
+            : 'Нужно ведро, иначе жетоны высыпаются',
+        },
+        {
+          done: q.glass,
+          title: 'Достать осколок фасада библиотеки',
+          hint: q.glass
+            ? 'Осколок стеклянного фасада'
+            : 'Стальной трос, магнит N52 и здоровье больше 70%',
+        },
+        {
+          done: q.marker,
+          title: 'Достать бронзового «лягушонка»',
+          hint: q.marker
+            ? 'Указатель километража поднят'
+            : q.wheelMoved
+              ? 'Колесо отодвинуто — забирай указатель'
+              : hasWinch
+                ? 'Отодвинь колесо трактора лебёдкой'
+                : 'Купи лебёдку в магазине',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const allDone = doneCount === tasks.length;
+      const rows = questRows(tasks, game.location.id);
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${allDone ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Водопады Минска</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        ${
+          !q.wheelMoved && hasWinch
+            ? `<button class="quest-btn quest-winch" type="button">ОТОДВИНУТЬ КОЛЕСО ЛЕБЁДКОЙ</button>`
+            : ''
+        }
+        ${
+          q.tablet
+            ? `<button class="quest-btn quest-riddle" type="button">${
+                q.finsRiddle ? 'ОТКРЫТЬ ТАБЛИЧКУ' : 'ОТКРЫТЬ ТАБЛИЧКУ С ЗАГАДКОЙ'
+              }</button>`
+            : ''
+        }
+        ${
+          game.aboard
+            ? '<span class="quest-tail">Патруль МЧС проверяет жилет и здоровье, а из окон библиотеки летят книги.</span>'
+            : ''
+        }`;
+
+      const winch = el.querySelector('.quest-winch');
+      if (winch) winch.addEventListener('click', () => game.moveTractorWheel());
+      const riddle = el.querySelector('.quest-riddle');
+      if (riddle) riddle.addEventListener('click', () => game.openRiddle('fins'));
+      return;
+    }
+
+    // --- Цнянское водохранилище --------------------------------------------
+    if (game.location.id === 'tsnyansk') {
+      const q = game.tsnyanskQuest;
+      const hasPin = game.ownedGear.has('gear_pinpointer');
+      const tasks = [
+        {
+          done: q.key,
+          title: 'Найти массивный латунный ключ',
+          hint: q.key
+            ? 'Ключ с выцветшим брелоком в руках'
+            : 'Латунный ключ от амбарного замка лежит на дне у северного берега',
+        },
+        {
+          done: q.rebus,
+          title: 'Снять железную табличку со знака',
+          hint: q.rebus
+            ? 'Ребус разгадан: Ключ'
+            : q.tablet
+              ? 'Табличка в руках — открой и разгадай ребус'
+              : 'Висит на знаке «Северный берег» — нажми на знак',
+        },
+        {
+          done: q.phone,
+          title: 'Достать дисковый телефонный аппарат',
+          hint: q.phone
+            ? 'Телефонный аппарат поднят целым'
+            : 'Только самый слабый магнит «Керамика» — N35 и N52 повредят клад',
+        },
+        {
+          done: q.amber,
+          title: 'Достать янтарь с советской монетой',
+          hint: q.amber
+            ? 'Янтарь с золотой монетой внутри'
+            : 'Нужен мощный магнит N52 и стальной трос',
+        },
+        {
+          done: q.pedal,
+          title: 'Найти педаль «Аиста» под скамейкой',
+          hint: q.pedal
+            ? 'Алюминиевая педаль от подросткового велосипеда'
+            : hasPin
+              ? 'Пинпойнтер пискнул: ищи под скамейкой на острове'
+              : 'Нужен пинпойнтер — продаётся в магазине',
+        },
+        {
+          done: q.bottles,
+          title: 'Найти сетку с бутылками',
+          hint: q.bottles
+            ? 'В одной бутылке были золотые монеты'
+            : 'Лежит в кустах рогоза у северного берега',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const allDone = doneCount === tasks.length;
+      const rows = questRows(tasks, game.location.id);
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${allDone ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Цнянское водохранилище</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        ${
+          q.tablet
+            ? `<button class="quest-btn quest-riddle" type="button">${
+                q.rebus ? 'ОТКРЫТЬ ТАБЛИЧКУ' : 'ОТКРЫТЬ ТАБЛИЧКУ С РЕБУСОМ'
+              }</button>`
+            : ''
+        }
+        <span class="quest-tail">Нажми на домик спасателей: сирена, все спасатели прыгают в воду и вытаскивают купальщиков.</span>`;
+
+      const riddle = el.querySelector('.quest-riddle');
+      if (riddle) riddle.addEventListener('click', () => game.openRiddle('rebus'));
+      return;
+    }
+
+    // --- Своровские болота -------------------------------------------------
+    if (game.location.id === 'swamps') {
+      const q = game.swampQuest;
+      const hasGrapple = game.ownedMagnets.has('magnet_grapple');
+      const tasks = [
+        {
+          done: q.horseshoe,
+          title: 'Снять золотую подкову с ольхи',
+          hint: q.horseshoe
+            ? 'Подкова в кошельке: +1 200 монет'
+            : 'Начни заброс и нажми на подкову, висящую на дереве',
+        },
+        {
+          done: q.rebus,
+          title: 'Снять табличку с ребусом',
+          hint: q.rebus
+            ? 'Ребус разгадан: Якорь. Надпись ведёт на Мальдивы, к мангровым зарослям'
+            : q.tablet
+              ? 'Табличка в руках — открой и разгадай'
+              : 'Висит на второй ольхе: начни заброс и нажми на табличку',
+        },
+        {
+          done: q.cranberry,
+          title: 'Прыгать по кочкам и есть клюкву',
+          hint: q.cranberry
+            ? 'Клюква вернула силы: +7 здоровья, куст снова наливается'
+            : 'Тапни по мху кочки — герой прыгнет. На дальних кочках встань на кочку и тапни по ягодам',
+        },
+        {
+          done: q.bell,
+          title: 'Унять бобра-плотника',
+          hint: q.bell
+            ? 'Колокол звякнул — бобр ушёл, деревья больше не падают'
+            : q.logPushed
+              ? 'Бревно уже оттолкнуто, но бобр валит новые ольхи'
+              : 'Бобр грызёт ольхи: брёвна перехватывают заброс. Нажми на бревно или подними колокол',
+        },
+        {
+          done: q.bell && q.millerChest && q.belt && q.bracelet && q.toolbox && q.moto,
+          title: 'Поднять находки из водорослей',
+          hint: `Колокол: ${q.bell ? '✓' : '—'} · Сундук: ${q.millerChest ? '✓' : '—'} · Пояс: ${q.belt ? '✓' : '—'} · Браслет: ${q.bracelet ? '✓' : '—'} · Ящик: ${q.toolbox ? '✓' : '—'} · Мотоцикл: ${q.moto ? '✓' : '—'}`,
+        },
+        {
+          done: q.belt,
+          title: 'Серебряный пояс «Ефросиня»',
+          hint: q.belt ? 'Пояс на берегу' : 'В водорослях: магнит от N35 и капроновая верёвка',
+        },
+        {
+          done: q.bracelet,
+          title: 'Ольховый браслет с бриллиантами',
+          hint: q.bracelet ? 'Браслет в коллекции' : 'В корнях ольхи: нужен пинпойнтер и прочная верёвка',
+        },
+        {
+          done: q.millerChest,
+          title: 'Сундук мельника',
+          hint: q.millerChest
+            ? 'Сундук поднят'
+            : 'Под корягой: N52 или кошка, стальной трос и больше 60% здоровья',
+        },
+        {
+          done: q.toolbox,
+          title: 'Ящик с плотницким инструментом',
+          hint: q.toolbox
+            ? 'Ящик поднят'
+            : q.logPushed
+              ? 'Бревно отодвинуто — цепляй ящик магнитом'
+              : 'Ящик придавило бревном: оттолкни бревно магнитом',
+        },
+        {
+          done: q.moto,
+          title: 'Мотоцикл «Минск»',
+          hint: q.moto
+            ? 'Мотоцикл на берегу'
+            : hasGrapple
+              ? 'Нужна «Кошка-трезубец», стальной трос и больше 80% здоровья'
+              : 'Купи в магазине «Кошку-трезубец»: без неё мотоцикл не вытащить',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const allDone = doneCount === tasks.length;
+      const rows = questRows(tasks, game.location.id);
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${allDone ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Своровские болота</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        ${
+          q.tablet
+            ? `<button class="quest-btn quest-riddle" type="button">${
+                q.rebus ? 'ОТКРЫТЬ ТАБЛИЧКУ' : 'ОТКРЫТЬ ТАБЛИЧКУ С РЕБУСОМ'
+              }</button>`
+            : ''
+        }
+        <span class="quest-tail">В воде плавают раки, сомы, пиявки и лягушки, по небу летают вороны, а клады и украшения прячутся в водорослях. Кочки — это дорога по болоту.</span>`;
+
+      const riddle = el.querySelector('.quest-riddle');
+      if (riddle) riddle.addEventListener('click', () => game.openRiddle('yakor'));
+      return;
+    }
+
+    // --- Пляжи Египта ------------------------------------------------------
+    if (game.location.id === 'egypt') {
+      const q = game.egyptQuest;
+      const tablets = Array.isArray(q.tablets) ? q.tablets : [];
+      const tasks = [
+        {
+          done: q.tablet,
+          title: 'Снять табличку с пирамиды',
+          hint: q.tablet
+            ? 'Табличка в руках — открой и разгадай ребус'
+            : 'Висит на пирамиде: начни заброс и нажми на неё — магнит сдёрнет',
+        },
+        {
+          done: q.rebus,
+          title: 'Разгадать ребус: крокодил, Н и Око Гора',
+          hint: q.rebus
+            ? 'Ответ НОЖ — тайник с мечом открыт'
+            : 'У фараона был жезл, у воина — это. Око Гора — вторая часть',
+        },
+        {
+          done: q.spearhead,
+          title: 'Найти наконечник копья фараонов',
+          hint: q.spearhead ? 'Железный наконечник на берегу' : 'Лежит на дне среди кораллов',
+        },
+        {
+          done: q.belt,
+          title: 'Найти бронзовый пояс с арабской надписью',
+          hint: q.belt ? 'Пояс с вязью на берегу' : 'Бронза блестит на песчаном дне',
+        },
+        {
+          done: q.seal,
+          title: 'Найти печать с картушем Рамсеса II',
+          hint: q.seal ? 'Свинцовая печать в руках' : 'Маленькая и лёгкая — ищи у дальнего берега',
+        },
+        {
+          done: q.sword,
+          title: 'Вытащить меч-кладенец из камня',
+          hint: q.sword
+            ? 'Меч вытащен — им можно разбить мумию'
+            : q.rebus
+              ? 'Нужен магнит N52 и стальной трос'
+              : 'Сначала разгадай ребус на пирамиде',
+        },
+        {
+          done: q.mummy,
+          title: 'Вытащить мумию Тутмоса на берег',
+          hint: q.mummy
+            ? 'Мумия на берегу'
+            : 'Тяжёлая: нужен магнит N52 и стальной трос. Мурена мешает',
+        },
+        {
+          done: q.jewelry,
+          title: 'Разбить мумию мечом и забрать украшения',
+          hint: q.jewelry
+            ? 'Золотые украшения Тутмоса подняты: +4 500 монет'
+            : q.mummy && q.sword
+              ? 'Всё готово — жми кнопку ниже'
+              : 'Нужны мумия на берегу и меч-кладенец',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const allDone = doneCount === tasks.length;
+      const rows = questRows(tasks, game.location.id);
+      const words = tablets
+        .map((i) => EGYPT_WORDS[i])
+        .filter(Boolean)
+        .map((w) => `${w.en} — ${w.ru}`)
+        .join(' · ');
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${allDone ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Пляжи Египта</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        <div class="quest-words"><b>Английские таблички: ${tablets.length} / 10</b><span>${
+          words || 'Вытяни таблички со дна — на каждой слово и перевод'
+        }</span></div>
+        ${
+          q.tablet
+            ? `<button class="quest-btn quest-riddle" type="button">${
+                q.rebus ? 'ОТКРЫТЬ ТАБЛИЧКУ' : 'ОТКРЫТЬ ТАБЛИЧКУ С РЕБУСОМ'
+              }</button>`
+            : ''
+        }
+        ${
+          q.mummy && q.sword && !q.jewelry
+            ? '<button class="quest-btn quest-mummy" type="button">РАЗБИТЬ МУМИЮ МЕЧОМ</button>'
+            : ''
+        }
+        <span class="quest-tail">В воде плавает мурена: кусается и сбрасывает клады с магнита. С яхты или корабля можно нырнуть с маской и пинпойнтером — кнопка «НЫРНУТЬ» внизу.</span>`;
+
+      const riddle = el.querySelector('.quest-riddle');
+      if (riddle) riddle.addEventListener('click', () => game.openRiddle('egypt'));
+      const mummy = el.querySelector('.quest-mummy');
+      if (mummy) mummy.addEventListener('click', () => game.breakMummy());
+      return;
+    }
+
+    // --- Фонтаны Минска: первый уровень ------------------------------------
+    if (game.location.id === 'fountains') {
+      const q = game.fountainsQuest;
+      const tasks = [
+        {
+          done: q.coin,
+          title: 'Достать монету 1980 года',
+          hint: q.coin
+            ? 'Монета в кармане — первый уровень пройден'
+            : 'Перебрось магнит через фонтан: монета лежит на другой стороне водоёма',
+        },
+      ];
+      const doneCount = tasks.filter((t) => t.done).length;
+      const rows = questRows(tasks, game.location.id);
+
+      el.classList.remove('hidden');
+      el.className = `quest-card ${doneCount === tasks.length ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Задания · Фонтаны Минска</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+        <div class="quest-list">${rows}</div>
+        <span class="quest-tail">Первый уровень: натяни магнит посильнее и бросай выше. Фонтан стоит посреди водоёма — магнит должен перелететь чашу. Коряг, рыб, раков и бобра здесь нет.</span>`;
+      return;
+    }
+
+    if (game.location.id !== 'amsterdam') {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    const tasks = [
+      {
+        done: q.crossed,
+        title: 'Найти ключ и открыть ход',
+        hint: q.crossed
+          ? 'Мост сомкнут, можно ходить кнопками ◀ ▶'
+          : q.key
+            ? 'Ключ в кармане — перейди мост'
+            : 'Золотой ключ под ближней аркой',
+      },
+      {
+        done: q.vane,
+        title: 'Достать флюгер-русалку',
+        hint: 'Бронзовый, лежит на дальней стороне',
+      },
+      {
+        done: q.bike,
+        title: 'Достать велосипед со дна',
+        hint: 'Нужен магнит N35 и капроновая верёвка',
+      },
+      {
+        done: q.safe,
+        title: 'Достать сейф беглого банкира',
+        hint: 'Нужен стальной трос и магнит N52',
+      },
+      {
+        done: q.amphora,
+        title: 'Достать железную амфору',
+        hint: q.amphora
+          ? q.mapSolved
+            ? 'Карта разгадана: Мальдивы'
+            : 'Карта внутри — открой и разгадай загадку'
+          : 'В амфоре спрятана карта с загадкой',
+      },
+      {
+        done: q.treasure,
+        title: 'Достать ларец смотрителя',
+        hint: 'Ларец ждёт под дальней аркой',
+      },
+    ];
+    if (q.mapSolved) {
+      tasks.push({
+        done: q.pirate,
+        title: 'Сокровища пиратов на Мальдивах',
+        hint: q.pirate ? 'Сундук поднят со дна лагуны' : 'Сундук на дне лагуны',
+      });
+    }
+
+    const doneCount = tasks.filter((t) => t.done).length;
+    const allDone = doneCount === tasks.length;
+    const rows = questRows(tasks, game.location.id);
+
+    el.classList.remove('hidden');
+    el.className = `quest-card ${allDone ? 'done' : q.crossed ? 'open' : ''}`;
+    el.innerHTML = `<div class="quest-head"><b>Задания · Амстердамские мосты</b><span class="quest-count">${doneCount} / ${tasks.length}</span></div>
+      <div class="quest-list">${rows}</div>
+      ${game.canCross ? '<button class="quest-cross" type="button">ПЕРЕЙТИ МОСТ</button>' : ''}
+      ${
+        q.amphora
+          ? `<button class="quest-btn quest-riddle" type="button">${
+              q.mapSolved ? 'ОТКРЫТЬ КАРТУ' : 'ОТКРЫТЬ КАРТУ С ЗАГАДКОЙ'
+            }</button>`
+          : ''
+      }
+      ${
+        q.mapSolved && !q.pirate
+          ? '<span class="quest-tail">Карта ведёт на Мальдивы: сундук пиратов на дне лагуны.</span>'
+          : ''
+      }`;
+
+    const cross = el.querySelector('.quest-cross');
+    if (cross) cross.addEventListener('click', () => game.crossBridge());
+    const riddle = el.querySelector('.quest-riddle');
+    if (riddle) riddle.addEventListener('click', () => game.openRiddle());
+  }
+
+  /** Погодный чип в HUD и карточка погоды в снаряжении. */
+  updateWeather() {
+    const game = this.game;
+    const w = game.weather;
+    if (!w) return;
+
+    if (this.el.hudWeather) {
+      let tail = '';
+      if (w.ice) tail = game.iceHp > 0 ? ` · лёд ${game.iceHp}` : ' · лёд пробит';
+      this.el.hudWeather.className = `chip weather ${w.id}`;
+      this.el.hudWeather.innerHTML = `<span class="w-ico">${w.icon}</span><span>${w.short}${tail}</span>`;
+    }
+
+    if (this.el.weatherCard) {
+      this.el.weatherCard.className = `weather-card ${w.id}`;
+      const treasures =
+        game.treasureTotal > 0
+          ? `<span class="w-treasures">Клады на дне: <b>${game.treasuresLeft}</b> / ${game.treasureTotal}</span>`
+          : '';
+      this.el.weatherCard.innerHTML = `<div class="weather-head"><b>${w.icon} ${w.name}</b>${treasures}</div><p>${w.desc}</p>`;
+    }
+  }
+
+  /** Шкала жары на Мальдивах: напоминает нырять каждые две минуты. */
+  updateHeat() {
+    const panel = this.el.heatPanel;
+    if (!panel) return;
+    const game = this.game;
+    const show = game.isMaldives && game.state === 'aim';
+    panel.classList.toggle('hidden', !show);
+    if (!show) return;
+    const v = Math.round(game.heat.value);
+    if (this.el.heatPct) this.el.heatPct.textContent = `${v}%`;
+    if (this.el.heatFill) {
+      this.el.heatFill.style.width = `${v}%`;
+      this.el.heatFill.className = v >= 90 ? 'hot' : v >= 72 ? 'warm' : '';
+    }
+    if (this.el.heatNote) {
+      const left = Math.max(0, Math.ceil(((100 - game.heat.value) / 100) * 120));
+      this.el.heatNote.textContent =
+        v >= 100 ? 'ПЕРЕГРЕВ! Ныряй!' : `До перегрева: ${left} сек`;
+    }
+  }
+
+  // --- сундук с кодом ------------------------------------------------------
+
+  showChest() {
+    this.hideScreens();
+    this.el.chest.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    this.updateHeat();
+    this.refreshChest();
+  }
+
+  refreshChest() {
+    const game = this.game;
+    const mq = game.maldivesQuest;
+    const solved = mq.chestOpen;
+    if (this.el.chestReward) this.el.chestReward.classList.toggle('hidden', !solved);
+    if (this.el.chestForm) this.el.chestForm.classList.toggle('hidden', solved);
+    if (this.el.chestHints) {
+      // Пока подсказка не куплена, видна только цена: текст скрыт. Последняя
+      // карточка — слово «ОТВЕТ» за 100 000 монет.
+      const lastIndex = MALDIVES_HINTS.length - 1;
+      this.el.chestHints.innerHTML = MALDIVES_HINTS.map((h, i) => {
+        const bought = mq.hints.includes(h.key);
+        const isAnswer = i === lastIndex;
+        const title = isAnswer ? 'ОТВЕТ' : `ПОДСКАЗКА ${i + 1}`;
+        return `<button class="hint-card ${bought ? 'bought' : ''} ${isAnswer ? 'answer' : ''}" type="button" data-hint="${i}" ${
+          bought ? 'disabled' : ''
+        }><b>${title}</b><span>${bought ? h.text : coinHTML(h.cost)}</span></button>`;
+      }).join('');
+    }
+    if (solved && this.el.chestHint) this.el.chestHint.textContent = '';
+    if (solved && this.el.chestInput) this.el.chestInput.value = '';
+    this.updateMoney(game.coins);
+  }
+
+  // --- пиратский вопрос ----------------------------------------------------
+
+  showPirateQuiz() {
+    if (!this.el.pirateQuiz) return;
+    this.el.pirateQuiz.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.refreshPirateQuiz();
+  }
+
+  refreshPirateQuiz() {
+    const q = this.game.pirateQuiz;
+    if (!q) return;
+    if (this.el.pqEn) this.el.pqEn.textContent = q.en;
+    if (this.el.pqRu) this.el.pqRu.textContent = q.ru;
+  }
+
+  hidePirateQuiz() {
+    if (this.el.pirateQuiz) this.el.pirateQuiz.classList.add('hidden');
+  }
+
+  /** Кнопки вёсел нужны в лодке, а на Цнянке — и для переправы на велосипеде. */
+  updateSail() {
+    if (!this.el.sailWrap) return;
+    const game = this.game;
+    const isLake = game.location.id === 'tsnyansk';
+    const lakeTravel = isLake && game.canLakeTravel;
+    const show = game.state === 'aim' && !game.isReading && ((game.aboard && !!game.vessel) || isLake);
+    this.el.sailWrap.classList.toggle('hidden', !show);
+
+    const label = this.el.sailWrap.querySelector('.sail-label');
+    if (label) label.textContent = isLake ? 'ПЕРЕПРАВА' : 'ВЁСЛА';
+
+    if (this.el.sailLeft && this.el.sailRight) {
+      this.el.sailLeft.disabled = isLake && (!game.canLakeTravel || game.lake.stop <= 0);
+      this.el.sailRight.disabled = isLake && (!game.canLakeTravel || game.lake.stop >= 2);
+    }
+
+    const diveShow =
+      game.state === 'aim' &&
+      game.aboard &&
+      !!game.vessel &&
+      game.vessel.tier >= 3;
+    if (this.el.diveWrap) {
+      this.el.diveWrap.classList.toggle('hidden', !diveShow);
+      if (this.el.diveBtn) {
+        this.el.diveBtn.textContent = 'НЫРНУТЬ';
+        this.el.diveBtn.classList.toggle('ready', game.canDive);
+      }
+    }
+  }
+
+  /** Кнопка погружения: во время ныряния превращается в «ВСПЛЫТЬ». */
+  setDive(on) {
+    if (!this.el.diveWrap || !this.el.diveBtn) return;
+    this.el.diveWrap.classList.toggle('hidden', !on);
+    this.el.diveBtn.textContent = on ? 'ВСПЛЫТЬ' : 'НЫРНУТЬ';
+  }
+
+  /** Полноэкранный режим погружения: HUD и экраны убираются. */
+  showDive() {
+    this.hideScreens();
+    this.el.hud.classList.add('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    if (this.el.diveWrap) this.el.diveWrap.classList.remove('hidden');
+    if (this.el.diveBtn) this.el.diveBtn.textContent = 'ВСПЛЫТЬ';
+  }
+
+  /** Таймер чтения книги и английское слово с переводом. */
+  setReading(sec) {
+    const el = this.el.readingBanner;
+    if (!el) return;
+    const n = Math.ceil(sec);
+    if (n <= 0) {
+      if (this.readingShown !== 0) {
+        el.classList.add('hidden');
+        this.readingShown = 0;
+        this.readingDeck = null;
+        this.readingPrev = -1;
+        this.readingStep = -1;
+      }
+      return;
+    }
+    el.classList.remove('hidden');
+
+    // Новая книга (таймер прыгнул вверх) — заново перемешиваем карточки.
+    if (!this.readingDeck || sec > this.readingPrev + 0.4) {
+      this.readingDeck = shuffleCards(READING_CARDS);
+      this.readingStep = -1;
+    }
+    this.readingPrev = sec;
+
+    if (n !== this.readingShown) {
+      this.readingShown = n;
+      if (this.el.readingTime) this.el.readingTime.textContent = `${n} сек`;
+    }
+
+    const step = Math.floor(Math.max(0, READING_SECONDS - sec) / READING_CARD_SEC);
+    if (step !== this.readingStep) {
+      this.readingStep = step;
+      const card = this.readingDeck[step % this.readingDeck.length];
+      if (this.el.readingEn) this.el.readingEn.textContent = card.en;
+      if (this.el.readingRu) this.el.readingRu.textContent = card.ru;
+    }
+  }
+
+  /** Кнопки ходьбы по мосту после ребуса. */
+  updateWalk() {
+    if (!this.el.walkWrap) return;
+    const game = this.game;
+    const show = game.canWalk && game.state === 'aim';
+    this.el.walkWrap.classList.toggle('hidden', !show);
+  }
+
+  // --- экраны -------------------------------------------------------------
+
+  hideScreens() {
+    const screens = [this.el.map, this.el.shop, this.el.loadout, this.el.result, this.el.riddle];
+    if (this.el.chest) screens.push(this.el.chest);
+    for (const s of screens) {
+      s.classList.add('hidden');
+    }
+    if (this.el.pirateQuiz) this.el.pirateQuiz.classList.add('hidden');
+    this.el.sailWrap.classList.add('hidden');
+    this.el.walkWrap.classList.add('hidden');
+    if (this.el.diveWrap) this.el.diveWrap.classList.add('hidden');
+    if (this.el.readingBanner) this.el.readingBanner.classList.add('hidden');
+    this.readingShown = 0;
+  }
+
+  showPlay() {
+    this.hideScreens();
+    this.el.hud.classList.remove('hidden');
+    this.el.weightPanel.classList.remove('hidden');
+    this.refreshHudLocation();
+    this.updateHudGear();
+    this.updateWeather();
+    this.updateSail();
+    this.updateWalk();
+    this.updateHeat();
+  }
+
+  showResult(data) {
+    const {
+      success,
+      empty,
+      loot,
+      weight,
+      price,
+      reason,
+      magnet,
+      rope,
+      lostCost,
+      location,
+      coins,
+      beaver,
+      snag,
+      note,
+      riddle,
+      riddleLabel,
+      spill,
+      spillKind,
+      canCross,
+      ice,
+    } = data;
+
+    // Сцена и HUD остаются на месте: итог — карточка поверх игры.
+    this.el.map.classList.add('hidden');
+    this.el.shop.classList.add('hidden');
+    this.el.loadout.classList.add('hidden');
+    this.el.result.classList.remove('hidden');
+    this.el.riddle.classList.add('hidden');
+    this.el.hud.classList.remove('hidden');
+    this.el.weightPanel.classList.add('hidden');
+    this.el.pullWrap.classList.add('hidden');
+    this.el.aimHint.classList.add('gone');
+    this.el.sailWrap.classList.add('hidden');
+    this.el.walkWrap.classList.add('hidden');
+
+    if (this.el.rNote) {
+      this.el.rNote.textContent = note || '';
+      this.el.rNote.classList.toggle('hidden', !note);
+    }
+    if (this.el.crossBtn) this.el.crossBtn.classList.toggle('hidden', !canCross);
+    if (this.el.riddleBtn) {
+      this.el.riddleBtn.classList.toggle('hidden', !riddle);
+      if (riddle) this.el.riddleBtn.textContent = riddleLabel || 'ОТКРЫТЬ КАРТУ С ЗАГАДКОЙ';
+      this.resultRiddleMode =
+        location.id === 'minsk' ? 'fins' : location.id === 'mill' ? 'mask' : 'auto';
+    }
+
+    this.el.rOverline.innerHTML = `${locIcon(location.id)}<span>${location.name}</span>`;
+    this.el.rTitle.classList.remove('good', 'bad');
+
+    if (ice) {
+      this.el.rTitle.textContent = 'ЛЁД';
+      this.el.rTitle.classList.add('bad');
+      this.el.rSub.textContent = reason;
+    } else if (snag) {
+      this.el.rTitle.textContent = 'МАГНИТ ОСТАЛСЯ';
+      this.el.rTitle.classList.add('bad');
+      this.el.rSub.textContent = reason;
+    } else if (beaver) {
+      this.el.rTitle.textContent = 'БОБР ПОМЕШАЛ';
+      this.el.rTitle.classList.add('bad');
+      this.el.rSub.textContent =
+        'Бобр дёрнул снасть, и улов соскользнул обратно в воду. Магнит и верёвка целы — можно забросить снова.';
+    } else if (spill) {
+      const tokens = spillKind === 'tokens';
+      this.el.rTitle.textContent = tokens ? 'ЖЕТОНЫ РАССЫПАЛИСЬ' : 'ЗОЛОТО РАССЫПАЛОСЬ';
+      this.el.rTitle.classList.add('bad');
+      this.el.rSub.textContent = tokens
+        ? 'Горшочек поднялся, но без ведра жетоны метро высыпались обратно в реку. Купи ведро и попробуй снова.'
+        : 'Горшочек поднялся, но без ведра золото высыпалось обратно в воду. Купи ведро и попробуй снова.';
+    } else if (success && empty) {
+      this.el.rTitle.textContent = 'ПУСТО';
+      this.el.rSub.textContent =
+        'Магнит вернулся без добычи. Попробуй забросить в другое место — рыба тут ни при чём.';
+    } else if (success) {
+      this.el.rTitle.textContent = 'УЛОВ!';
+      this.el.rTitle.classList.add('good');
+      this.el.rSub.textContent = `Верёвка выдержала ${fmtKg(weight)} кг и улов уже в ведре.`;
+    } else {
+      this.el.rTitle.textContent = 'ВЕРЁВКА ПОРВАЛАСЬ';
+      this.el.rTitle.classList.add('bad');
+      this.el.rSub.textContent = reason;
+    }
+
+    if (loot.length) {
+      const sign = success ? '+' : '';
+      this.el.rLoot.innerHTML = loot
+        .map(
+          (it) => `<div class="loot-row ${success ? '' : 'lost'}">
+            <span class="loot-swatch" style="background:${it.def.color}">${it.def.name
+              .slice(0, 1)
+              .toUpperCase()}</span>
+            <span class="loot-name">${it.def.name}</span>
+            <span class="loot-meta">${
+              it.def.quest
+                ? `${fmtKg(it.def.weight)} кг · <b>${it.def.questLabel || 'трофей'}</b>`
+                : `${fmtKg(it.def.weight)} кг · <b>${sign}${fmtCoins(it.def.price)}</b>`
+            }</span>
+          </div>`
+        )
+        .join('');
+    } else {
+      const emptyText = ice
+        ? 'Магнит не пробил лёд'
+        : snag
+          ? 'Улов остался на дне'
+          : beaver
+            ? 'Бобр утащил улов'
+            : spill
+              ? spillKind === 'tokens'
+                ? 'Жетоны метро остались в реке'
+                : 'Горшочек с золотом остался на дне'
+              : 'Улов пуст';
+      this.el.rLoot.innerHTML = `<div class="loot-row"><span class="loot-name dim">${emptyText}</span></div>`;
+    }
+
+    const gained = success && !beaver && !snag && !spill;
+    this.el.rWeight.textContent = `${fmtKg(weight)} кг`;
+    this.el.rPrice.textContent = gained ? `+${fmtCoins(price)}` : '—';
+    this.el.rPrice.style.color = gained ? '' : 'var(--red)';
+    if (this.el.rCoins) this.el.rCoins.textContent = fmtCoins(coins);
+
+    let gear = `Снаряжение: ${magnet.name} + ${rope.name} (${rope.length} м).`;
+    if (snag) gear += ` Магнит остался на коряге, замена — ${fmtCoins(lostCost)} монет.`;
+    else if (lostCost > 0) gear += ` Ремонт магнита обошёлся в ${fmtCoins(lostCost)} монет.`;
+    else gear += ` В кошельке: ${fmtCoins(coins)}.`;
+    this.el.rGear.textContent = gear;
+
+    this.updateMoney(coins);
+    this.updateHealth();
+  }
+
+  hideResult() {
+    this.el.result.classList.add('hidden');
+  }
+
+  // --- HUD в игре --------------------------------------------------------
+
+  showAimHint(show, text) {
+    if (text) this.el.aimHint.textContent = text;
+    this.el.aimHint.classList.toggle('gone', !show);
+  }
+
+  setWeight(weight, durability, visible) {
+    this.el.weightPanel.classList.toggle('hidden', !visible);
+    if (!visible) return;
+
+    this.el.weight.textContent = fmtKg(weight);
+    this.el.durability.textContent = String(durability);
+
+    const ratio = durability > 0 ? weight / durability : 0;
+    const pct = Math.min(100, ratio * 100);
+    const fill = this.el.fill;
+    fill.style.width = `${pct}%`;
+
+    const hue = 140 - Math.min(1, ratio) * 140;
+    fill.style.background = `hsl(${hue}, 74%, 52%)`;
+    fill.style.color = `hsl(${hue}, 74%, 52%)`;
+
+    let hint = '';
+    let cls = '';
+    if (weight <= 0) {
+      hint = 'Пусто — можно тянуть.';
+    } else if (ratio > 1) {
+      hint = 'Вес больше прочности — верёвка порвётся!';
+      cls = 'danger';
+    } else if (ratio >= 0.85) {
+      hint = 'На пределе! Сматывай осторожно.';
+      cls = 'danger';
+    } else if (ratio >= 0.6) {
+      hint = 'Тяжеловато, но верёвка держит.';
+      cls = 'warn';
+    } else {
+      hint = 'Верёвка спокойно выдержит.';
+    }
+    this.el.hint.textContent = hint;
+    this.el.hint.className = 'weight-hint ' + cls;
+  }
+
+  setPull(mode, progress = 0) {
+    const wrap = this.el.pullWrap;
+    const btn = this.el.pullBtn;
+
+    if (mode === 'hidden') {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    this.el.pullFill.style.width = `${Math.round(progress * 100)}%`;
+
+    if (mode === 'ready') {
+      btn.classList.remove('busy');
+      btn.disabled = false;
+      this.el.pullLabel.textContent = 'ТЯНУТЬ ВЕРЁВКУ';
+    } else if (mode === 'busy') {
+      btn.classList.add('busy');
+      btn.disabled = true;
+      this.el.pullLabel.textContent = `СМАТЫВАЕМ… ${Math.round(progress * 100)}%`;
+    } else if (mode === 'strain') {
+      btn.classList.add('busy');
+      btn.disabled = true;
+      this.el.pullLabel.textContent = 'ВЕРЁВКА ТРЕЩИТ…';
+    }
+  }
+
+  openReset() {
+    if (!this.el.resetModal) return;
+    this.el.resetModal.classList.remove('hidden');
+  }
+
+  closeReset() {
+    if (!this.el.resetModal) return;
+    this.el.resetModal.classList.add('hidden');
+  }
+
+  toast(text, ms = 1700) {
+    const el = this.el.toast;
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+}

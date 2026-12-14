@@ -388,6 +388,21 @@ export const FINDS = [
   { id: 'item_bolt', name: 'Мельничный болт', weight: 3, price: 25, size: 22, shape: 'coin', color: '#7a7f84', spawn: 10 },
   { id: 'item_chest', name: 'Сундук', weight: 30, price: 700, size: 58, shape: 'chest', color: '#6a4a2a', spawn: 3 },
 
+  // --- Фонтаны Минска: мелочь со дна городского водоёма -------------------
+  { id: 'item_lighter', name: 'Зажигалка', weight: 0.08, price: 9, size: 22, shape: 'lighter', color: '#c9483a', spawn: 18 },
+  {
+    id: 'item_coin_1980',
+    name: 'Монета 1980 года',
+    weight: 0.05,
+    price: 250,
+    size: 24,
+    shape: 'coin1980',
+    color: '#e0bd62',
+    spawn: 0,
+    quest: true,
+    questLabel: 'монета',
+  },
+
   // --- Минск ---------------------------------------------------------------
   { id: 'item_old_key', name: 'Старинный ключ', weight: 0.2, price: 60, size: 26, shape: 'keys', color: '#b08a3a', spawn: 10 },
   { id: 'item_wrench', name: 'Ключ', weight: 1.5, price: 25, size: 36, shape: 'wrench', color: '#9fa8b2', spawn: 12 },
@@ -785,6 +800,37 @@ export const FINDS = [
 // ============================================================================
 export const LOCATIONS = [
   {
+    id: 'fountains',
+    name: 'Фонтаны Минска',
+    short: 'Фонтаны',
+    tagline: 'Город, машины и большой фонтан в парке',
+    desc: 'Первый, самый спокойный уровень. Городской парк Минска: за деревьями стоят дома, по набережной едут машины, а посреди водоёма бьёт большой фонтан. На дне лежат монеты, пробки, значки, зажигалки, часы и другая мелочь. Коряг, рыб, раков и бобра здесь нет — никто не мешает. Одна задача: перебросить магнит через фонтан и достать с другой стороны монету 1980 года.',
+    requiresBoat: false,
+    treasure: null,
+    treasureCount: 0,
+    climates: ['clear'],
+    loot: ['item_coin', 'item_bottlecap', 'item_badge', 'item_watch', 'item_lighter', 'item_can', 'item_spoon'],
+    theme: {
+      sky: ['#123a6a', '#3f80b2', '#a6d4de', '#ffe9c4'],
+      sun: { x: 0.22, y: 0.3, r: 26, color: '#fff6d8', glow: 'rgba(255,236,184,0.42)' },
+      stars: 0,
+      water: ['#4f93a6', '#2c687d', '#0d3446'],
+      wave: 'rgba(232,250,255,0.6)',
+      haze: ['rgba(190,235,240,0.08)', 'rgba(30,110,130,0.1)', 'rgba(4,36,48,0.26)'],
+      bed: ['#c9b088', '#8e7a58'],
+      bank: ['#93a07c', '#637050', '#3a432f'],
+      grass: '#5f8a4a',
+      reed: '#8fa85e',
+      far: '#8799a8',
+      mid: '#5f7386',
+      accent: '#ffe2a0',
+      props: ['city', 'fountain'],
+      fountain: { frac: 0.2, half: 0.075, height: 190 },
+      weather: null,
+      fog: 0.06,
+    },
+  },
+  {
     id: 'amsterdam',
     name: 'Амстердамские мосты',
     short: 'Амстердам',
@@ -1055,6 +1101,7 @@ export const CATALOG = {
   vessel_ship: { kind: 'vessel', price: 20000, currency: 'coins', permanent: true },
 
   // --- карты (локации) ---
+  fountains: { kind: 'location', price: 0, currency: 'coins', permanent: true },
   amsterdam: { kind: 'location', price: 0, currency: 'coins', permanent: true },
   mill: { kind: 'location', price: 200, currency: 'coins', permanent: true },
   minsk: { kind: 'location', price: 600, currency: 'coins', permanent: true },
@@ -1180,6 +1227,9 @@ export const START = {
   aboard: false,
   knownFood: [],
   quests: {
+    fountains: {
+      coin: false,
+    },
     amsterdam: {
       key: false,
       door: false,
@@ -1270,6 +1320,6 @@ export const START = {
       anchor: false,
     },
   },
-  unlocked: ['amsterdam'],
-  location: 'amsterdam',
+  unlocked: ['fountains'],
+  location: 'fountains',
 };

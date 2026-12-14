@@ -3,11 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Магнитная лихорадка — static canvas game served as a Cloudflare Worker with static assets.",
+  "description": "Магнитная лихорадка — canvas game served as static files by a small Node server.",
+  "main": "server.js",
   "scripts": {
     "build": "node scripts/build-static.mjs",
-    "dev": "npm run build && wrangler dev --port 8787",
+    "start": "node server.js",
+    "dev": "npm run build && node server.js",
     "preview": "npm run build && wrangler dev --port 8787"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "devDependencies": {
     "wrangler": "^4.42.0"

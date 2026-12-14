@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=13';
+import { WORLD } from './data.js?v=15';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -328,6 +328,7 @@ export class Renderer {
     const W = this.worldW;
     const wl = scene.waterY;
 
+    if (props.includes('city')) this.drawMinskCity(ctx, game, scene, t, theme);
     if (props.includes('houses')) this.drawCanalHouses(ctx, W, wl, t, theme);
     if (props.includes('bridge')) this.drawBridgeArch(ctx, W, wl, t, theme);
     if (props.includes('skyline')) this.drawSkyline(ctx, W, wl, t, theme);
@@ -3288,6 +3289,7 @@ export class Renderer {
     if (props.includes('slabs')) this.drawSlabs(ctx, scene, t, theme);
     if (props.includes('lamps')) this.drawLamps(ctx, game, scene, t, theme);
     if (props.includes('palms')) this.drawPalms(ctx, game, scene, t, theme);
+    if (props.includes('fountain')) this.drawFountains(ctx, game, scene, t, theme);
 
     if (game.location.id === 'amsterdam') {
       this.drawAmsterdamBridge(ctx, game, scene, t, theme);
@@ -3896,6 +3898,307 @@ export class Renderer {
       ctx.arc(x, scene.bankY - h - 4, 4, 0, TAU);
       ctx.fill();
     }
+  }
+
+  /** Фонтаны Минска: дома, набережная с машинами и парковые деревья. */
+  drawMinskCity(ctx, game, scene, t, theme) {
+    const W = this.worldW;
+    const wl = scene.waterY;
+    const base = wl - 74; // уровень улицы под домами
+
+    // --- дома -------------------------------------------------------------
+    const blocks = [
+      { x: 0.02, w: 130, h: 168, c: '#b7b3a6', roof: 'flat' },
+      { x: 0.14, w: 104, h: 118, c: '#c8bda4', roof: 'gable' },
+      { x: 0.24, w: 150, h: 214, c: '#a9b6bd', roof: 'flat' },
+      { x: 0.37, w: 96, h: 142, c: '#c2ad94', roof: 'gable' },
+      { x: 0.46, w: 128, h: 186, c: '#b0b8b0', roof: 'flat' },
+      { x: 0.58, w: 88, h: 132, c: '#cbbaa0', roof: 'gable' },
+      { x: 0.66, w: 156, h: 232, c: '#9fb0ba', roof: 'flat' },
+      { x: 0.80, w: 110, h: 154, c: '#c0ae94', roof: 'gable' },
+      { x: 0.90, w: 140, h: 198, c: '#adb5ae', roof: 'flat' },
+    ];
+    for (const b of blocks) {
+      const x = b.x * W;
+      const y = base - b.h;
+      const grad = ctx.createLinearGradient(x, y, x, base);
+      grad.addColorStop(0, b.c);
+      grad.addColorStop(1, 'rgba(80, 92, 96, 0.55)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, b.w, b.h);
+
+      // крыша
+      if (b.roof === 'gable') {
+        ctx.fillStyle = '#6f5a4a';
+        ctx.beginPath();
+        ctx.moveTo(x - 10, y + 2);
+        ctx.lineTo(x + b.w * 0.5, y - 34);
+        ctx.lineTo(x + b.w + 10, y + 2);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#7d858a';
+        ctx.fillRect(x - 6, y - 10, b.w + 12, 12);
+        // антенна или труба
+        ctx.fillStyle = '#6a7276';
+        ctx.fillRect(x + b.w * 0.7, y - 34, 5, 26);
+      }
+
+      // окна: горят тёплым
+      const cols = Math.max(2, Math.round(b.w / 30));
+      const rows = Math.max(3, Math.round(b.h / 38));
+      for (let r = 0; r < rows; r++) {
+        for (let cIdx = 0; cIdx < cols; cIdx++) {
+          const wx = x + 12 + (cIdx * (b.w - 24)) / Math.max(1, cols - 1) - 5;
+          const wy = y + 20 + r * 30;
+          if (wy > base - 18) continue;
+          const lit = ((r * 7 + cIdx * 11 + Math.round(b.x * 100)) % 5) < 3;
+          ctx.fillStyle = lit ? 'rgba(255, 226, 158, 0.85)' : 'rgba(40, 54, 64, 0.55)';
+          ctx.fillRect(wx, wy, 10, 14);
+        }
+      }
+
+      // блик на стекле
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.moveTo(x + b.w * 0.62, y);
+      ctx.lineTo(x + b.w, y);
+      ctx.lineTo(x + b.w, base);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // --- набережная и дорога ----------------------------------------------
+    ctx.fillStyle = '#6d7469';
+    ctx.fillRect(0, base, W, 20);
+    ctx.fillStyle = '#4b5156';
+    ctx.fillRect(0, base + 16, W, 30);
+    ctx.strokeStyle = 'rgba(245, 235, 200, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([18, 16]);
+    ctx.beginPath();
+    ctx.moveTo(0, base + 31);
+    ctx.lineTo(W, base + 31);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // бордюр у воды
+    ctx.fillStyle = '#8f9284';
+    ctx.fillRect(0, base + 46, W, 8);
+
+    // --- машины ------------------------------------------------------------
+    const carColors = ['#d94f43', '#e8dcc0', '#3f6fb0', '#5aa06a', '#e0a13c', '#8a8f96'];
+    for (let i = 0; i < 7; i++) {
+      const dir = i % 2 ? -1 : 1;
+      const speed = 46 + (i % 3) * 22;
+      const span = W + 240;
+      const raw = i * 211 + t * speed * dir;
+      const cx = ((raw % span) + span) % span - 120;
+      const cy = base + (dir > 0 ? 26 : 36);
+      const cw = 50 + (i % 2) * 8;
+      const ch = 15;
+      const cc = carColors[i % carColors.length];
+
+      // тень
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + ch, cw * 0.46, 4, 0, 0, TAU);
+      ctx.fill();
+
+      // кузов и крыша
+      ctx.fillStyle = cc;
+      roundRect(ctx, cx - cw / 2, cy - 2, cw, ch, 4);
+      ctx.fill();
+      ctx.fillStyle = cc;
+      roundRect(ctx, cx - cw * 0.28, cy - 10, cw * 0.55, 12, 4);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(200, 235, 245, 0.85)';
+      roundRect(ctx, cx - cw * 0.24, cy - 8, cw * 0.47, 7, 2);
+      ctx.fill();
+
+      // колёса
+      ctx.fillStyle = '#1c2124';
+      for (const wx of [cx - cw * 0.28, cx + cw * 0.28]) {
+        ctx.beginPath();
+        ctx.arc(wx, cy + ch - 1, 4.2, 0, TAU);
+        ctx.fill();
+      }
+
+      // фара впереди по ходу движения
+      ctx.fillStyle = 'rgba(255, 246, 190, 0.95)';
+      ctx.beginPath();
+      ctx.arc(cx + dir * (cw / 2 - 2), cy + 3, 2.6, 0, TAU);
+      ctx.fill();
+    }
+
+    // --- парковые деревья вдоль набережной ---------------------------------
+    const treeXs = [0.12, 0.3, 0.5, 0.72, 0.88];
+    for (let i = 0; i < treeXs.length; i++) {
+      const x = treeXs[i] * W + Math.sin(i * 5.3) * 26;
+      const trunkH = 54 + (i % 3) * 12;
+      ctx.strokeStyle = '#5a4834';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x, base + 54);
+      ctx.lineTo(x + Math.sin(i) * 5, base + 54 - trunkH);
+      ctx.stroke();
+      const crownY = base + 54 - trunkH - 12;
+      const greens = ['#4f7d3f', '#5f9149', '#6ca152'];
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = greens[k];
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        ctx.arc(x - 16 + k * 16, crownY + (k === 1 ? -10 : 4), 26 - k * 3, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255, 250, 210, 0.16)';
+      ctx.beginPath();
+      ctx.arc(x - 8, crownY - 12, 14, 0, TAU);
+      ctx.fill();
+    }
+
+    // --- передний берег: трава и дорожка ----------------------------------
+    ctx.fillStyle = theme.grass || '#5f8a4a';
+    ctx.fillRect(0, wl - 12, scene.shoreX - 6, 12);
+    ctx.fillStyle = 'rgba(222, 208, 172, 0.75)';
+    ctx.fillRect(0, wl - 4, scene.shoreX - 12, 5);
+  }
+
+  /** Большой фонтан посреди водоёма: чаша, ярусы и струи воды. */
+  drawFountains(ctx, game, scene, t, theme) {
+    const f = game.fountainRect();
+    const wl = scene.waterY;
+    const rx = f.half;
+    const h = wl - f.top;
+
+    // отражение и тень на воде
+    ctx.fillStyle = 'rgba(6, 40, 52, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(f.x + 6, wl + 10, rx * 1.08, rx * 0.26, 0, 0, TAU);
+    ctx.fill();
+
+    // нижняя чаша (борт)
+    const stone = ctx.createLinearGradient(0, wl - 26, 0, wl + 10);
+    stone.addColorStop(0, '#d8d3c4');
+    stone.addColorStop(0.6, '#b3ad9c');
+    stone.addColorStop(1, '#7d7a6c');
+    ctx.fillStyle = stone;
+    ctx.beginPath();
+    ctx.ellipse(f.x, wl + 2, rx, rx * 0.24, 0, 0, TAU);
+    ctx.fill();
+
+    // вода в нижней чаше
+    ctx.fillStyle = 'rgba(120, 205, 220, 0.9)';
+    ctx.beginPath();
+    ctx.ellipse(f.x, wl - 3, rx * 0.86, rx * 0.18, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240, 252, 255, 0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(f.x, wl - 3, rx * 0.86, rx * 0.18, 0, 0, TAU);
+    ctx.stroke();
+
+    // постамент
+    const pedH = h * 0.42;
+    ctx.fillStyle = '#b9b3a2';
+    ctx.beginPath();
+    ctx.moveTo(f.x - rx * 0.17, wl - 4);
+    ctx.lineTo(f.x + rx * 0.17, wl - 4);
+    ctx.lineTo(f.x + rx * 0.12, wl - 4 - pedH);
+    ctx.lineTo(f.x - rx * 0.12, wl - 4 - pedH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(f.x - rx * 0.15, wl - 4 - pedH, rx * 0.06, pedH);
+
+    // средняя чаша
+    const midY = wl - 4 - pedH;
+    ctx.fillStyle = '#cfc9b8';
+    ctx.beginPath();
+    ctx.ellipse(f.x, midY, rx * 0.56, rx * 0.13, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(120, 205, 220, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(f.x, midY - 2, rx * 0.47, rx * 0.1, 0, 0, TAU);
+    ctx.fill();
+
+    // верхняя колонна и чаша
+    const upperY = f.top + h * 0.12;
+    ctx.fillStyle = '#c4beae';
+    ctx.beginPath();
+    ctx.moveTo(f.x - rx * 0.09, midY - 2);
+    ctx.lineTo(f.x + rx * 0.09, midY - 2);
+    ctx.lineTo(f.x + rx * 0.06, upperY);
+    ctx.lineTo(f.x - rx * 0.06, upperY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d8d2c2';
+    ctx.beginPath();
+    ctx.ellipse(f.x, upperY, rx * 0.3, rx * 0.08, 0, 0, TAU);
+    ctx.fill();
+
+    // струи: падают с верхней чаши в среднюю и с средней в нижнюю
+    ctx.strokeStyle = 'rgba(214, 248, 255, 0.75)';
+    ctx.lineWidth = 2.2;
+    const sway = Math.sin(t * 2.2) * 2.5;
+    for (let i = -1; i <= 1; i += 1) {
+      const a = i * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(f.x + Math.sin(a) * rx * 0.28, upperY - 2);
+      ctx.quadraticCurveTo(
+        f.x + Math.sin(a) * rx * (0.5 + 0.04 * sway),
+        midY - h * 0.08,
+        f.x + Math.sin(a) * rx * 0.44,
+        midY - 2
+      );
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(214, 248, 255, 0.6)';
+    ctx.lineWidth = 2;
+    for (let i = -2; i <= 2; i += 1) {
+      const a = i * 0.09;
+      ctx.beginPath();
+      ctx.moveTo(f.x + Math.sin(a) * rx * 0.5, midY - 2);
+      ctx.quadraticCurveTo(
+        f.x + Math.sin(a) * rx * 1.02,
+        wl - h * 0.12,
+        f.x + Math.sin(a) * rx * 0.82,
+        wl - 4
+      );
+      ctx.stroke();
+    }
+
+    // центральная струя и брызги
+    const jetTop = f.top;
+    const jetGrad = ctx.createLinearGradient(f.x, jetTop, f.x, upperY);
+    jetGrad.addColorStop(0, 'rgba(240, 254, 255, 0.95)');
+    jetGrad.addColorStop(1, 'rgba(150, 220, 235, 0.55)');
+    ctx.strokeStyle = jetGrad;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(f.x, upperY - 1);
+    ctx.quadraticCurveTo(f.x + sway, (upperY + jetTop) / 2, f.x, jetTop);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(235, 252, 255, 0.9)';
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU + t * 0.6;
+      const rr = rx * (0.16 + 0.2 * ((i * 37) % 10) / 10);
+      const px = f.x + Math.cos(a) * rr;
+      const py = jetTop + 6 + Math.sin(a * 2 + t * 3) * 10 + ((i * 7) % 18);
+      ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 3 + i);
+      ctx.beginPath();
+      ctx.arc(px, py, 1.6 + ((i * 3) % 3), 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // лёгкая дымка над чашей
+    const mist = ctx.createRadialGradient(f.x, f.top + 40, 4, f.x, f.top + 40, rx * 1.35);
+    mist.addColorStop(0, 'rgba(225, 250, 255, 0.28)');
+    mist.addColorStop(1, 'rgba(220, 245, 255, 0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(f.x - rx * 1.4, f.top - 30, rx * 2.8, h * 0.7);
   }
 
   drawPalms(ctx, game, scene, t, theme) {
@@ -5971,6 +6274,46 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('$', 0, s * 0.02);
+        break;
+      }
+      case 'lighter': {
+        roundRect(ctx, -s * 0.17, -s * 0.34, s * 0.34, s * 0.66, s * 0.05);
+        ctx.fillStyle = c;
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(-s * 0.17, -s * 0.34, s * 0.07, s * 0.66);
+        // крышка и колёсико
+        ctx.fillStyle = '#c9ced4';
+        roundRect(ctx, -s * 0.17, -s * 0.42, s * 0.34, s * 0.1, s * 0.03);
+        ctx.fill();
+        ctx.fillStyle = '#6a7078';
+        ctx.beginPath();
+        ctx.arc(s * 0.05, -s * 0.37, s * 0.04, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 220, 140, 0.5)';
+        ctx.fillRect(-s * 0.09, -s * 0.34, s * 0.04, s * 0.3);
+        break;
+      }
+      case 'coin1980': {
+        const r = s * 0.36;
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(110, 78, 26, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.78, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(70, 48, 16, 0.85)';
+        ctx.font = `700 ${Math.round(s * 0.3)}px Georgia, serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('1980', 0, s * 0.01);
+        ctx.fillStyle = 'rgba(255, 248, 210, 0.5)';
+        ctx.beginPath();
+        ctx.arc(-r * 0.32, -r * 0.34, r * 0.18, 0, TAU);
+        ctx.fill();
         break;
       }
       case 'bell': {

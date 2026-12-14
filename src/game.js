@@ -29,12 +29,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=13';
-import { AudioKit } from './audio.js?v=13';
-import { PlayerController } from './player.js?v=13';
-import { River } from './river.js?v=13';
-import { Renderer } from './render.js?v=13';
-import { UI } from './ui.js?v=13';
+} from './data.js?v=15';
+import { AudioKit } from './audio.js?v=15';
+import { PlayerController } from './player.js?v=15';
+import { River } from './river.js?v=15';
+import { Renderer } from './render.js?v=15';
+import { UI } from './ui.js?v=15';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -69,6 +69,7 @@ export class Game {
     this.knownFood = new Set(START.knownFood);
     // Ребус Амстердама: ключ → дверь на мосту → другая сторона → клад.
     this.quests = {
+      fountains: { ...START.quests.fountains },
       amsterdam: { ...START.quests.amsterdam },
       mill: { ...START.quests.mill },
       minsk: { ...START.quests.minsk },
@@ -456,6 +457,28 @@ export class Game {
     return this.vessel ? this.vessel.rangeBonus : 0;
   }
 
+  /** Задание Фонтанов Минска: одна монета 1980 года. */
+  get fountainsQuest() {
+    return this.quests.fountains;
+  }
+
+  /** Чаша фонтана: общая геометрия для отрисовки и проверки броска. */
+  fountainRect() {
+    const s = this.scene || { waterW: 1000, shoreX: 140, waterY: 410 };
+    const cfg = (this.location.theme && this.location.theme.fountain) || {
+      frac: 0.2,
+      half: 0.075,
+      height: 190,
+    };
+    const half = s.waterW * cfg.half;
+    return {
+      x: s.shoreX + s.waterW * cfg.frac,
+      half,
+      w: half * 2,
+      top: s.waterY - cfg.height,
+    };
+  }
+
   /** Текущая глава ребуса Амстердама. */
   get quest() {
     return this.quests.amsterdam;
@@ -524,7 +547,8 @@ export class Game {
     return (
       this.location.id !== 'egypt' &&
       this.location.id !== 'swamps' &&
-      this.location.id !== 'maldives'
+      this.location.id !== 'maldives' &&
+      this.location.id !== 'fountains'
     );
   }
 
@@ -1085,6 +1109,18 @@ export class Game {
       this.ownedGear = new Set([...this.ownedGear, 'gear_winch', 'gear_pinpointer']);
       this.ownedMagnets.add('magnet_grapple');
       this.ownedRopes.add('rope_steel');
+    }
+    if (locId === 'fountains') {
+      // Первый уровень: герой на берегу с самым простым снаряжением.
+      this.ownedVessels = new Set();
+      this.vesselId = null;
+      this.boat = false;
+      this.aboard = false;
+      this.ownedMagnets = new Set(['magnet_ferrite']);
+      this.ownedRopes = new Set(['rope_cotton']);
+      this.loadout.magnetId = 'magnet_ferrite';
+      this.loadout.ropeId = 'rope_cotton';
+      this.player.setLoadout(magnetDef('magnet_ferrite'), ropeDef('rope_cotton'));
     }
     if (locId === 'swamps') {
       // Для превью болота: кошка-трезубец, пинпойнтер и трос уже в рюкзаке.
@@ -2332,6 +2368,11 @@ export class Game {
     this.ui.showLoadout();
     this.ui.toast(`${this.weather.icon} ${this.weather.name}: ${this.weather.desc}`, 3200);
 
+    // Первый уровень: короткое знакомство с задачей.
+    if (this.location.id === 'fountains' && !this.fountainsQuest.coin) {
+      this.ui.toast('Первый уровень: натяни магнит сильнее и перебрось через фонтан — на другой стороне лежит монета 1980 года', 4600);
+    }
+
     // Свежие клады высыпает кладоискатель — покажем это на первом забросе.
     if (!this.quest.crossed) this.bridgePos = 0;
     this.walkDir = 0;
@@ -2893,6 +2934,21 @@ export class Game {
   enterWater() {
     const scene = this.scene;
     const endX = this.flight ? this.flight.to.x : this.magnet.x;
+
+    // Фонтаны Минска: магнит обязан перелететь чашу фонтана.
+    if (this.location.id === 'fountains' && this.flight && endX > this.fountainRect().x) {
+      const f = this.fountainRect();
+      const c = this.flight.curve;
+      const yAtFountain = c.a * f.x * f.x + c.b * f.x + c.c;
+      if (yAtFountain > f.top - 6) {
+        this.flight.to.x = Math.max(scene.shoreX + 18, f.x - f.half - 14);
+        this.ui.toast('Магнит задел фонтан и упал у подножия. Бросай выше — через чашу', 2800);
+        this.addText(f.x, f.top - 14, 'ВЫШЕ!', '#ffd27a', 17, 1.6);
+        this.audio.plop();
+        this.haptic('error');
+        return this.enterWater();
+      }
+    }
 
     // Болота: бобр уронил ольху — бревно перехватывает магнит.
     if (this.location.id === 'swamps' && this.swamp) {
@@ -3808,6 +3864,12 @@ export class Game {
     const key = aims && !quest.key ? 'item_gold_key' : null;
     const treasures = [];
 
+    // --- Фонтаны Минска: одна задача — монета за фонтаном -------------------
+    if (this.location.id === 'fountains') {
+      const q = this.fountainsQuest;
+      if (!q.coin) treasures.push({ id: 'item_coin_1980', frac: 0.34, quest: true });
+    }
+
     if (aims) {
       // Клад смотрителя — награда ребуса, один раз.
       if (quest.crossed && !quest.treasure) {
@@ -4032,6 +4094,14 @@ export class Game {
       if (questTreasure) {
         this.quest.treasure = true;
         notes.push('Клад смотрителя моста найден — ребус пройден.');
+      }
+    }
+
+    // --- задание Фонтанов Минска -------------------------------------------
+    if (this.location.id === 'fountains') {
+      if (ids.includes('item_coin_1980')) {
+        this.fountainsQuest.coin = true;
+        notes.push('Задание выполнено: монета 1980 года поднята со дна.');
       }
     }
 

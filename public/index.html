@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#08141b" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
+    />
+    <title>Магнитная лихорадка</title>
+    <link rel="stylesheet" href="styles.css?v=15" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <!-- ================= HUD ================= -->
+      <div id="hud" class="hud hidden">
+        <div class="hud-left">
+          <div class="chip money"><span class="coin"></span><span id="hud-money">0</span></div>
+          <div class="chip hp" id="hud-hp-chip">
+            <svg class="hp-heart" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path d="M12 20s-7-4.6-7-9.3A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 7 2.7C19 15.4 12 20 12 20z" fill="currentColor"/>
+            </svg>
+            <span id="hud-hp">100</span>
+            <i class="hp-track"><b id="hud-hp-fill"></b></i>
+          </div>
+          <div class="chip loc" id="hud-location"></div>
+          <div class="chip weather" id="hud-weather"></div>
+          <div class="chip gear" id="hud-gear"></div>
+        </div>
+        <div class="hud-right">
+          <button class="icon-btn" id="btn-hud-shop" aria-label="Магазин">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M3 5h2l1.7 8.3a2 2 0 0 0 2 1.7H18a2 2 0 0 0 2-1.6L21.4 7H6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="10" cy="19" r="1.7" fill="currentColor" />
+              <circle cx="17" cy="19" r="1.7" fill="currentColor" />
+            </svg>
+          </button>
+          <button class="icon-btn" id="btn-sound" aria-label="Включить или выключить звук">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+              <path id="sound-wave" d="M16 8.5c1.2 1 1.8 2.2 1.8 3.5S17.2 14.5 16 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button class="icon-btn" id="btn-gear" aria-label="Снаряжение">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ============ вес / прочность ============ -->
+      <div id="weight-panel" class="weight-panel hidden">
+        <div class="weight-head">
+          <span>Вес: <b id="w-weight">0.0</b> кг</span>
+          <span class="dim">Прочность: <b id="w-durability">0</b> кг</span>
+        </div>
+        <div class="meter"><div class="meter-fill" id="w-fill"></div></div>
+        <div class="weight-hint" id="w-hint"></div>
+      </div>
+
+      <!-- ============ жара Мальдив ============ -->
+      <div id="heat-panel" class="heat-panel hidden">
+        <div class="heat-head">
+          <span>🌡 Жара: <b id="heat-pct">0%</b></span>
+          <span class="dim" id="heat-note">Ныряй каждые 2 мин</span>
+        </div>
+        <div class="heat-track"><b id="heat-fill"></b></div>
+        <button id="btn-cool" class="cool-btn" type="button">ОКУНУТЬСЯ</button>
+      </div>
+
+      <div id="reading-banner" class="reading-banner hidden">
+        <div class="reading-top"><b>ЧТЕНИЕ</b><span id="reading-time">30 сек</span></div>
+        <div class="reading-word">
+          <b id="reading-en">river</b>
+          <i id="reading-ru">река</i>
+        </div>
+        <div class="reading-note">Английский, пока лодка стоит</div>
+      </div>
+
+      <div id="aim-hint" class="aim-hint">Зажми игрока и потяни назад</div>
+
+      <div id="pull-wrap" class="pull-wrap hidden">
+        <button id="btn-pull" class="pull-btn">
+          <span class="pull-label" id="pull-label">ТЯНУТЬ ВЕРЁВКУ</span>
+          <span class="pull-track"><i id="pull-fill"></i></span>
+        </button>
+      </div>
+
+      <div id="sail-wrap" class="sail-wrap hidden">
+        <button id="btn-sail-left" class="sail-btn" aria-label="Плыть влево">◀</button>
+        <span class="sail-label">ВЁСЛА</span>
+        <button id="btn-sail-right" class="sail-btn" aria-label="Плыть вправо">▶</button>
+      </div>
+
+      <div id="dive-wrap" class="sail-wrap dive-wrap hidden">
+        <button id="btn-dive" class="sail-btn dive-btn" type="button">НЫРНУТЬ</button>
+      </div>
+
+      <div id="walk-wrap" class="sail-wrap walk-wrap hidden">
+        <button id="btn-walk-left" class="sail-btn" aria-label="Идти по мосту влево">◀</button>
+        <span class="sail-label">МОСТ</span>
+        <button id="btn-walk-right" class="sail-btn" aria-label="Идти по мосту вправо">▶</button>
+      </div>
+
+      <!-- ================= КАРТА ================= -->
+      <section id="screen-map" class="screen">
+        <div class="panel map-panel">
+          <header class="panel-head">
+            <p class="overline">Telegram Mini App</p>
+            <div class="map-title-row">
+              <h1>МАГНИТНАЯ<br /><em>ЛИХОРАДКА</em></h1>
+              <div class="wallet">
+                <span class="wallet-label">Кошелёк</span>
+                <span class="wallet-value"><span class="coin"></span><b id="map-money">0</b></span>
+              </div>
+            </div>
+            <button id="btn-reset" class="reset-btn" type="button">Начать сначала</button>
+            <p class="lead">
+              Семь мест, одна снасть и очень много металла на дне. Открывай локации и докупай
+              снаряжение.
+            </p>
+          </header>
+
+          <div class="map-progress">
+            <span id="map-progress">Открыто 1 из 7</span>
+            <span class="dim" id="map-boat"></span>
+          </div>
+
+          <div class="route" id="route"></div>
+
+          <div class="loc-detail" id="map-detail"></div>
+
+          <div class="panel-cta map-cta">
+            <button id="btn-shop" class="ghost-btn">МАГАЗИН</button>
+            <button id="btn-travel" class="primary-btn">В ПУТЬ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= МАГАЗИН ================= -->
+      <section id="screen-shop" class="screen hidden">
+        <div class="panel shop-panel">
+          <header class="sub-head">
+            <button class="back-btn" id="btn-shop-back" aria-label="Назад">←</button>
+            <div class="sub-title">
+              <p class="overline">Снабжение</p>
+              <h2>МАГАЗИН</h2>
+            </div>
+            <div class="wallet small">
+              <span class="coin"></span><b id="shop-money">0</b>
+            </div>
+          </header>
+
+          <div class="health-block">
+            <div class="health-head"><span>Здоровье</span><b id="shop-hp">100 / 100</b></div>
+            <div class="health-track"><b id="shop-hp-fill"></b></div>
+            <p class="health-hint">Каждый заброс тратит силы. Еда восполняет их.</p>
+          </div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Магниты</h3><span class="dim">сила и радиус</span></div>
+            <div class="cards shop-cards" id="shop-magnets"></div>
+          </div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Верёвки</h3><span class="dim">прочность, длина, скорость</span></div>
+            <div class="cards shop-cards" id="shop-ropes"></div>
+          </div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Еда</h3><span class="dim">полезная и вредная</span></div>
+            <div class="food-grid" id="shop-food"></div>
+          </div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Снаряжение</h3><span class="dim">одежда на каждый день</span></div>
+            <div class="gear-list" id="shop-gear"></div>
+          </div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Транспорт</h3><span class="dim">дальше и глубже</span></div>
+            <div class="vessel-list" id="shop-vessels"></div>
+          </div>
+
+          <div class="panel-cta">
+            <p class="tiny center" id="shop-hint">Покупки сразу надеваются на игрока.</p>
+            <button id="btn-shop-done" class="primary-btn">ГОТОВО</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ снаряжение перед забросом ============ -->
+      <section id="screen-loadout" class="screen hidden">
+        <div class="panel">
+          <header class="sub-head">
+            <button class="back-btn" id="btn-loadout-back" aria-label="К карте">←</button>
+            <div class="sub-title">
+              <p class="overline">Локация</p>
+              <h2 id="l-loc-name">Амстердамские мосты</h2>
+              <p class="loc-tagline" id="l-loc-tagline"></p>
+            </div>
+            <button class="ghost-mini" id="btn-loadout-shop">МАГАЗИН</button>
+          </header>
+
+          <p class="lead loc-desc" id="l-loc-desc"></p>
+
+          <div class="stats-strip">
+            <div><span class="dim">Кошелёк</span><b id="l-money">0</b></div>
+            <div><span class="dim">Лучший улов</span><b id="l-loc-best">—</b></div>
+            <div><span class="dim">Забросов</span><b id="l-casts">0</b></div>
+          </div>
+
+          <div class="health-block compact">
+            <div class="health-head"><span>Здоровье</span><b id="l-hp">100 / 100</b></div>
+            <div class="health-track"><b id="l-hp-fill"></b></div>
+          </div>
+
+          <div class="weather-card clear" id="l-weather"></div>
+
+          <div class="quest-card hidden" id="l-quest"></div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Магнит</h3><span class="dim" id="l-magnet-hint"></span></div>
+            <div class="cards" id="magnet-cards"></div>
+          </div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Верёвка</h3><span class="dim" id="l-rope-hint"></span></div>
+            <div class="cards" id="rope-cards"></div>
+          </div>
+
+          <div class="boat-line" id="l-boat"></div>
+
+          <div class="pick-group">
+            <div class="pick-head"><h3>Транспорт</h3><span class="dim" id="l-vessel-hint"></span></div>
+            <div class="vessel-list" id="vessel-cards"></div>
+            <button class="ghost-btn aboard-btn" id="btn-aboard" type="button">СЕСТЬ В ЛОДКУ</button>
+          </div>
+
+          <div class="panel-cta">
+            <div class="cta-summary" id="l-combo"></div>
+            <button id="btn-start" class="primary-btn">НАЧАТЬ ЗАБРОС</button>
+            <p class="tiny center">Зажми игрока → оттяни назад → отпусти.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ результат ============ -->
+      <section id="screen-result" class="screen hidden">
+        <div class="panel result-panel">
+          <div class="result-top">
+            <p class="overline" id="r-overline">Заброс</p>
+            <span class="result-coins"><span class="coin"></span><b id="r-coins">0</b></span>
+          </div>
+          <h2 id="r-title">Улов!</h2>
+          <p class="lead" id="r-sub"></p>
+          <p class="quest-note hidden" id="r-note"></p>
+
+          <div id="r-loot" class="loot-list"></div>
+
+          <div class="result-total">
+            <div><span class="dim">Вес улова</span><b id="r-weight">0 кг</b></div>
+            <div><span class="dim">Выручка</span><b id="r-price">0</b></div>
+          </div>
+
+          <p class="tiny center" id="r-gear"></p>
+
+          <div class="result-actions">
+            <button id="btn-cross" class="primary-btn hidden">ПЕРЕЙТИ МОСТ</button>
+            <button id="btn-riddle" class="primary-btn hidden">ОТКРЫТЬ КАРТУ С ЗАГАДКОЙ</button>
+            <button id="btn-again" class="primary-btn">ЕЩЁ ЗАБРОС</button>
+            <button id="btn-map" class="ghost-btn">НА КАРТУ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ карта с загадкой ============ -->
+      <section id="screen-riddle" class="screen hidden">
+        <div class="panel riddle-panel">
+          <header class="sub-head">
+            <button class="back-btn" id="btn-riddle-close" aria-label="Назад">←</button>
+            <div class="sub-title">
+              <p class="overline" id="riddle-overline">Железная амфора</p>
+              <h2 id="riddle-title">КАРТА С ЗАГАДКОЙ</h2>
+            </div>
+          </header>
+
+          <div id="riddle-map">
+          <div class="parchment">
+            <svg viewBox="0 0 320 200" role="img" aria-label="Старая карта: малёк, знак деления и цифра 2, диван и буква Ы">
+              <defs>
+                <linearGradient id="parchGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#e8d3a0" />
+                  <stop offset="0.45" stop-color="#d9bd83" />
+                  <stop offset="0.75" stop-color="#caa96c" />
+                  <stop offset="1" stop-color="#b08a4e" />
+                </linearGradient>
+                <radialGradient id="parchStain">
+                  <stop offset="0" stop-color="rgba(112, 78, 34, 0.22)" />
+                  <stop offset="1" stop-color="rgba(112, 78, 34, 0)" />
+                </radialGradient>
+              </defs>
+
+              <path
+                d="M12 18 L42 10 L78 16 L112 8 L150 14 L186 7 L224 15 L258 9 L296 16 L308 44 L302 78 L310 112 L304 148 L308 180 L278 190 L240 184 L206 192 L168 185 L132 193 L96 186 L62 192 L28 184 L10 158 L16 122 L8 88 L14 52 Z"
+                fill="url(#parchGrad)"
+                stroke="#7a5a2e"
+                stroke-width="2"
+              />
+              <path
+                d="M12 18 L42 10 L78 16 L112 8 L150 14 L186 7 L224 15 L258 9 L296 16 L308 44 L302 78 L310 112 L304 148 L308 180 L278 190 L240 184 L206 192 L168 185 L132 193 L96 186 L62 192 L28 184 L10 158 L16 122 L8 88 L14 52 Z"
+                fill="none"
+                stroke="rgba(90, 62, 28, 0.25)"
+                stroke-width="6"
+              />
+
+              <ellipse cx="46" cy="152" rx="34" ry="22" fill="url(#parchStain)" />
+              <ellipse cx="252" cy="46" rx="30" ry="20" fill="url(#parchStain)" />
+              <ellipse cx="168" cy="168" rx="24" ry="15" fill="url(#parchStain)" />
+
+              <path d="M14 62 C90 54, 214 70, 304 58" fill="none" stroke="rgba(90, 62, 28, 0.16)" stroke-width="1.4" />
+              <path d="M20 132 C110 120, 214 142, 300 128" fill="none" stroke="rgba(90, 62, 28, 0.14)" stroke-width="1.4" />
+              <path d="M120 10 C112 66, 130 132, 118 190" fill="none" stroke="rgba(90, 62, 28, 0.13)" stroke-width="1.2" />
+
+              <!-- малёк -->
+              <g fill="#5a3a1a" stroke="#5a3a1a" stroke-width="1.6" stroke-linejoin="round">
+                <ellipse cx="60" cy="66" rx="22" ry="10" />
+                <path d="M38 66 L24 56 L28 66 L24 76 Z" />
+                <circle cx="70" cy="63" r="2" fill="#e8d3a0" stroke="none" />
+                <path d="M56 56 C60 50, 66 50, 70 56" fill="none" />
+                <path d="M60 76 C54 82, 46 82, 42 76" fill="none" />
+              </g>
+
+              <!-- деление и двойка -->
+              <g fill="#5a3a1a" font-family="Georgia, 'Times New Roman', serif" text-anchor="middle">
+                <text x="132" y="78" font-size="34">÷</text>
+                <text x="160" y="78" font-size="30">2</text>
+              </g>
+
+              <!-- диван -->
+              <g fill="#5a3a1a" stroke="#5a3a1a" stroke-width="1.6" stroke-linejoin="round">
+                <rect x="188" y="50" width="46" height="20" rx="7" />
+                <rect x="182" y="62" width="58" height="16" rx="5" />
+                <rect x="178" y="58" width="11" height="22" rx="4" />
+                <rect x="233" y="58" width="11" height="22" rx="4" />
+                <path d="M187 78 L187 86 M239 78 L239 86" stroke-width="3" />
+                <path d="M194 60 L228 60 M194 68 L228 68" stroke="#c9a96c" stroke-width="1.2" />
+              </g>
+
+              <!-- буква Ы -->
+              <text x="278" y="80" text-anchor="middle" fill="#5a3a1a" font-family="Georgia, 'Times New Roman', serif" font-size="38">Ы</text>
+
+              <!-- пунктирный путь и крестик -->
+              <path d="M70 96 C110 120, 150 100, 190 126 C220 144, 246 138, 266 154" fill="none" stroke="rgba(120, 62, 30, 0.7)" stroke-width="2" stroke-dasharray="5 6" />
+              <g stroke="#8a3a24" stroke-width="3" stroke-linecap="round">
+                <path d="M260 148 L274 162 M274 148 L260 162" />
+              </g>
+
+              <!-- компас -->
+              <g transform="translate(286 176)" stroke="rgba(90, 58, 26, 0.75)" fill="none">
+                <circle r="13" stroke-width="1.2" />
+                <path d="M0 -11 L4 0 L0 11 L-4 0 Z" fill="rgba(90, 58, 26, 0.75)" stroke="none" />
+              </g>
+            </svg>
+          </div>
+
+          <p class="riddle-text">
+            Эту вещь из речных тростников<br />
+            Вытащил наш рыбак без лишних слов.<br />
+            На пергаменте, мокром от слёз,<br />
+            Кто-то буквы в рисунках унёс.<br />
+            Вместо букв — только рыбы, диван...<br />
+            Что за край был течением дан?<br />
+            Где кокосы, где белый песок,<br />
+            И отелей роскошный лесок?
+          </p>
+
+          <p class="tiny center">Четыре рисунка — четыре части слова. Сложи его и прочитай край.</p>
+          </div>
+
+          <div id="riddle-mask" class="hidden">
+            <div class="parchment clay">
+              <svg viewBox="0 0 320 200" role="img" aria-label="Глиняная табличка: буквы М и А, пустая скамейка со сломанной средней ножкой, молоточек и слово клад">
+                <defs>
+                  <linearGradient id="clayGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#c99a6a" />
+                    <stop offset="0.48" stop-color="#b48252" />
+                    <stop offset="1" stop-color="#926238" />
+                  </linearGradient>
+                  <radialGradient id="clayStain">
+                    <stop offset="0" stop-color="rgba(74, 44, 20, 0.3)" />
+                    <stop offset="1" stop-color="rgba(74, 44, 20, 0)" />
+                  </radialGradient>
+                </defs>
+
+                <path
+                  d="M26 20 L58 12 L96 19 L134 11 L172 18 L212 10 L250 17 L288 12 L300 40 L294 74 L302 108 L296 142 L302 174 L272 188 L236 181 L200 190 L162 183 L124 191 L88 184 L50 190 L26 168 L32 134 L24 100 L30 64 Z"
+                  fill="url(#clayGrad)"
+                  stroke="#7a5230"
+                  stroke-width="3"
+                />
+                <path
+                  d="M26 20 L58 12 L96 19 L134 11 L172 18 L212 10 L250 17 L288 12 L300 40 L294 74 L302 108 L296 142 L302 174 L272 188 L236 181 L200 190 L162 183 L124 191 L88 184 L50 190 L26 168 L32 134 L24 100 L30 64 Z"
+                  fill="none"
+                  stroke="rgba(255, 232, 190, 0.22)"
+                  stroke-width="5"
+                />
+
+                <!-- водяное клеймо -->
+                <g stroke="rgba(90, 54, 24, 0.28)" fill="none" stroke-width="1.6">
+                  <circle cx="160" cy="100" r="76" stroke-dasharray="4 7" />
+                  <circle cx="160" cy="100" r="66" stroke-dasharray="2 9" />
+                  <path d="M92 118c10 0 10-8 20-8s10 8 20 8 10-8 20-8 10 8 20 8 10-8 20-8 10 8 20 8 10-8 20-8" />
+                  <path d="M92 130c10 0 10-8 20-8s10 8 20 8 10-8 20-8 10 8 20 8 10-8 20-8 10 8 20 8 10-8 20-8" opacity=".7" />
+                </g>
+
+                <!-- буквы М и А -->
+                <g fill="#4c2e14" font-family="Georgia, 'Times New Roman', serif" font-size="46" text-anchor="middle">
+                  <text x="72" y="90">М</text>
+                  <text x="140" y="90">А</text>
+                </g>
+
+                <!-- пустая скамейка со сломанной средней ножкой -->
+                <g fill="#4c2e14" stroke="#4c2e14" stroke-width="2" stroke-linejoin="round">
+                  <rect x="188" y="57" width="78" height="8" rx="3" />
+                  <rect x="192" y="65" width="6" height="13" rx="2" />
+                  <rect x="256" y="65" width="6" height="13" rx="2" />
+                  <rect x="184" y="78" width="86" height="10" rx="3" />
+                  <rect x="190" y="88" width="7" height="42" rx="2" />
+                  <rect x="257" y="88" width="7" height="42" rx="2" />
+                  <path d="M222 88 h8 v15 l-4 5 -4 -4 z" />
+                  <rect x="224" y="116" width="8" height="19" rx="2" transform="rotate(28 228 125)" />
+                </g>
+
+                <!-- молоточек рядом -->
+                <g stroke="#4c2e14" stroke-width="3" stroke-linecap="round">
+                  <path d="M203 148 L226 160" />
+                  <rect x="190" y="141" width="22" height="11" rx="3" fill="#4c2e14" stroke="none" transform="rotate(26 201 146)" />
+                </g>
+
+                <text x="160" y="182" text-anchor="middle" fill="#4c2e14" font-family="Georgia, 'Times New Roman', serif" font-size="21" letter-spacing="7">КЛАД</text>
+              </svg>
+            </div>
+
+            <p class="riddle-text">
+              На старой, потемневшей от времени деревянной доске,<br />
+              висящей на ржавом гвозде, выжжены кривые буквы:<br /><br />
+              «Стекло в оправе, но я не для чтения,<br />
+              Скрываю два мира от тусклого зрения.<br />
+              Одна половина — как крови пятно,<br />
+              Другая — как в шторм потемневшее дно.<br /><br />
+              Сквозь алую линзу увидишь обман,<br />
+              Где прячется в трещинах древний капкан.<br />
+              Сквозь синюю — в омуте, в толще воды,<br />
+              Найдёшь сундуки и слепые следы.<br /><br />
+              Меня на нос старый наденет лишь тот,<br />
+              Кто в белую пену за кладом сойдёт,<br />
+              Где пальмы и рифы, где жемчуг и спрут...<br />
+              Как люди волшебный мой дар назовут?»
+            </p>
+
+            <p class="tiny center">Буквы М и А, скамейка без средней ножки и молоточек — четыре подсказки.</p>
+          </div>
+
+          <div id="riddle-fins" class="hidden">
+            <div class="parchment steel">
+              <svg viewBox="0 0 320 200" role="img" aria-label="Металлическая табличка: лампочка с буквами ЛА, стакан и буква Ы">
+                <defs>
+                  <linearGradient id="steelGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#c3ccd2" />
+                    <stop offset="0.5" stop-color="#9aa6ae" />
+                    <stop offset="1" stop-color="#75838c" />
+                  </linearGradient>
+                  <radialGradient id="steelStain">
+                    <stop offset="0" stop-color="rgba(50, 66, 74, 0.25)" />
+                    <stop offset="1" stop-color="rgba(50, 66, 74, 0)" />
+                  </radialGradient>
+                </defs>
+
+                <path
+                  d="M22 18 L58 10 L96 17 L134 9 L172 16 L210 8 L248 15 L286 10 L300 40 L293 74 L301 108 L295 142 L301 174 L272 189 L236 182 L200 191 L162 184 L124 192 L88 185 L50 191 L23 168 L30 134 L22 100 L29 64 Z"
+                  fill="url(#steelGrad)"
+                  stroke="#5c6a73"
+                  stroke-width="3"
+                />
+                <path
+                  d="M22 18 L58 10 L96 17 L134 9 L172 16 L210 8 L248 15 L286 10 L300 40 L293 74 L301 108 L295 142 L301 174 L272 189 L236 182 L200 191 L162 184 L124 192 L88 185 L50 191 L23 168 L30 134 L22 100 L29 64 Z"
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.35)"
+                  stroke-width="4"
+                />
+                <ellipse cx="70" cy="158" rx="38" ry="22" fill="url(#steelStain)" />
+                <ellipse cx="258" cy="52" rx="32" ry="20" fill="url(#steelStain)" />
+
+                <!-- болты по углам -->
+                <g fill="#5c6a73">
+                  <circle cx="40" cy="38" r="3.4" />
+                  <circle cx="280" cy="36" r="3.4" />
+                  <circle cx="40" cy="164" r="3.4" />
+                  <circle cx="282" cy="162" r="3.4" />
+                </g>
+
+                <!-- лампочка: ЛА-мпочка -->
+                <g>
+                  <circle cx="76" cy="78" r="30" fill="none" stroke="#3c4a52" stroke-width="4" />
+                  <path d="M64 104h24M66 112h20M70 120h12" stroke="#3c4a52" stroke-width="4" stroke-linecap="round" />
+                  <text x="76" y="88" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="24" font-weight="700">ЛА</text>
+                  <path d="M60 62c4-8 12-13 20-14" fill="none" stroke="#f2f7fa" stroke-width="3" stroke-linecap="round" opacity=".7" />
+                </g>
+
+                <g fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="30" text-anchor="middle">
+                  <text x="126" y="86">+</text>
+                </g>
+
+                <!-- стакан -->
+                <g stroke="#3c4a52" stroke-width="4" fill="none" stroke-linejoin="round">
+                  <path d="M150 50 L206 50 L198 120 L158 120 Z" />
+                  <path d="M154 82c8 0 8 6 16 6s8-6 16-6 8 6 16 6" opacity=".75" stroke-width="2.4" />
+                  <path d="M156 94c8 0 8 6 16 6s8-6 16-6 8 6 16 6" opacity=".5" stroke-width="2" />
+                </g>
+
+                <g fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="30" text-anchor="middle">
+                  <text x="224" y="86">+</text>
+                </g>
+
+                <!-- буква Ы -->
+                <text x="266" y="92" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="44">Ы</text>
+
+                <text x="160" y="170" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="5">ВОДОПАД</text>
+              </svg>
+            </div>
+
+            <p class="riddle-text">
+              На мокрой металлической табличке, зажатой между камнями водопада,<br />
+              пробиты три рисунка:<br /><br />
+              Круглая лампочка с буквами «ЛА» внутри,<br />
+              стакан, до краёв полный воды,<br />
+              и большая буква «Ы».<br /><br />
+              «На ноги надену две лодки скорей,<br />
+              Чтоб плавать меж рыб и речных окуней.<br />
+              На суше в них ходят, как важный пингвин,<br />
+              Но в них же ныряют до самых глубин.<br />
+              Они — не сапожки, не туфли, не кеды,<br />
+              Две плоских «ладони» для водной победы!»
+            </p>
+
+            <p class="tiny center">Лампочка с «ЛА», стакан и «Ы» — сложи слово из трёх частей.</p>
+          </div>
+
+          <div id="riddle-rebus" class="hidden">
+            <div class="parchment steel">
+              <svg viewBox="0 0 320 200" role="img" aria-label="Железная табличка: слово КЛЮКВА с зачёркнутой буквой В и нарисованная чашка">
+                <defs>
+                  <linearGradient id="rebusSteel" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#c3ccd2" />
+                    <stop offset="0.5" stop-color="#9aa6ae" />
+                    <stop offset="1" stop-color="#75838c" />
+                  </linearGradient>
+                  <radialGradient id="rebusStain">
+                    <stop offset="0" stop-color="rgba(50, 66, 74, 0.28)" />
+                    <stop offset="1" stop-color="rgba(50, 66, 74, 0)" />
+                  </radialGradient>
+                </defs>
+
+                <path
+                  d="M22 18 L58 10 L96 17 L134 9 L172 16 L210 8 L248 15 L286 10 L300 40 L293 74 L301 108 L295 142 L301 174 L272 189 L236 182 L200 191 L162 184 L124 192 L88 185 L50 191 L23 168 L30 134 L22 100 L29 64 Z"
+                  fill="url(#rebusSteel)"
+                  stroke="#5c6a73"
+                  stroke-width="3"
+                />
+                <path
+                  d="M22 18 L58 10 L96 17 L134 9 L172 16 L210 8 L248 15 L286 10 L300 40 L293 74 L301 108 L295 142 L301 174 L272 189 L236 182 L200 191 L162 184 L124 192 L88 185 L50 191 L23 168 L30 134 L22 100 L29 64 Z"
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.34)"
+                  stroke-width="4"
+                />
+                <ellipse cx="64" cy="160" rx="36" ry="20" fill="url(#rebusStain)" />
+                <ellipse cx="262" cy="48" rx="30" ry="18" fill="url(#rebusStain)" />
+
+                <g fill="#5c6a73">
+                  <circle cx="40" cy="38" r="3.4" />
+                  <circle cx="280" cy="36" r="3.4" />
+                  <circle cx="40" cy="164" r="3.4" />
+                  <circle cx="282" cy="162" r="3.4" />
+                </g>
+
+                <g fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="32" text-anchor="middle">
+                  <text x="48" y="84">К</text>
+                  <text x="84" y="84">Л</text>
+                  <text x="120" y="84">Ю</text>
+                  <text x="156" y="84">К</text>
+                  <text x="192" y="84">В</text>
+                  <text x="228" y="84">А</text>
+                </g>
+
+                <g stroke="#8a3a24" stroke-width="3" stroke-linecap="round">
+                  <path d="M178 90 L206 54" />
+                  <path d="M178 54 L206 90" opacity="0.55" />
+                </g>
+
+                <text x="112" y="146" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="26">+</text>
+                <g stroke="#3c4a52" stroke-width="3.4" fill="none" stroke-linejoin="round">
+                  <path d="M142 118 L196 118 L190 160 Q188 166 180 166 L156 166 Q148 166 146 160 Z" />
+                  <path d="M196 126 q16 2 16 13 t-16 12" />
+                  <path d="M154 112 q4 -8 0 -14" opacity="0.55" stroke-width="2.4" />
+                  <path d="M170 112 q4 -8 0 -14" opacity="0.55" stroke-width="2.4" />
+                </g>
+                <path d="M150 132 L188 132 Q186 142 180 148 L158 148 Q152 142 150 132 Z" fill="#3c4a52" opacity="0.75" stroke="none" />
+              </svg>
+            </div>
+
+            <p class="riddle-text">
+              На знаке «Северный берег», прикрученная ржавыми болтами,<br />
+              висит железная табличка. На ней выбито слово:<br /><br />
+              К Л Ю К В А — и буква «В» перечёркнута насквозь,<br />
+              а рядом нарисована чашка.<br /><br />
+              Убери зачёркнутую букву, прибавь чашку —<br />
+              и получишь то, чем отпирают амбарный замок.
+            </p>
+
+            <p class="tiny center">Зачёркнутая «В» и чашка — две подсказки к одному слову.</p>
+          </div>
+
+          <div id="riddle-egypt" class="hidden">
+            <div class="parchment steel">
+              <svg viewBox="0 0 320 200" role="img" aria-label="Железная табличка с пирамиды: крокодил, буква Н и Око Гора в треугольнике">
+                <defs>
+                  <linearGradient id="egyptSteel" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#c9d2d6" />
+                    <stop offset="0.5" stop-color="#97a4aa" />
+                    <stop offset="1" stop-color="#6f7d84" />
+                  </linearGradient>
+                  <radialGradient id="egyptStain">
+                    <stop offset="0" stop-color="rgba(120, 86, 40, 0.34)" />
+                    <stop offset="1" stop-color="rgba(120, 86, 40, 0)" />
+                  </radialGradient>
+                </defs>
+
+                <path
+                  d="M20 20 L52 12 L88 19 L126 10 L164 18 L202 11 L240 18 L276 12 L296 34 L288 68 L298 102 L290 136 L298 168 L270 186 L234 178 L198 190 L160 182 L122 190 L86 183 L48 189 L22 166 L30 132 L20 98 L28 62 Z"
+                  fill="url(#egyptSteel)"
+                  stroke="#55636b"
+                  stroke-width="3"
+                />
+                <path
+                  d="M20 20 L52 12 L88 19 L126 10 L164 18 L202 11 L240 18 L276 12 L296 34 L288 68 L298 102 L290 136 L298 168 L270 186 L234 178 L198 190 L160 182 L122 190 L86 183 L48 189 L22 166 L30 132 L20 98 L28 62 Z"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.3)"
+                  stroke-width="4"
+                />
+                <ellipse cx="66" cy="158" rx="38" ry="20" fill="url(#egyptStain)" />
+                <ellipse cx="262" cy="46" rx="30" ry="18" fill="url(#egyptStain)" />
+
+                <g fill="#5c6a73">
+                  <circle cx="38" cy="36" r="3.4" />
+                  <circle cx="282" cy="34" r="3.4" />
+                  <circle cx="38" cy="166" r="3.4" />
+                  <circle cx="284" cy="164" r="3.4" />
+                </g>
+
+                <!-- крокодил, буква Н -->
+                <g fill="#3c4a52">
+                  <path d="M36 82 q14 -13 30 -8 l22 5 q10 3 10 10 q0 7 -10 9 l-22 4 q-16 4 -30 -6 q-7 -6 0 -14 z" />
+                  <path d="M94 78 l16 -9 l-2 14 z" />
+                  <path d="M36 94 q-10 4 -14 10 q10 0 16 -4 z" />
+                  <path d="M50 93 l-4 11 l8 -1 z" />
+                  <path d="M68 95 l-4 11 l8 -1 z" />
+                  <path d="M85 91 l-3 11 l8 -1 z" />
+                  <path d="M48 76 l7 -7 l3 7 z" />
+                  <path d="M60 74 l7 -7 l3 7 z" />
+                  <path d="M72 75 l7 -7 l3 7 z" />
+                </g>
+                <g fill="#cfe8ee">
+                  <circle cx="44" cy="78" r="3" />
+                </g>
+                <g stroke="#3c4a52" stroke-width="2.4" fill="none" stroke-linecap="round">
+                  <path d="M42 104 l8 -6 l8 6 l8 -6 l8 6" />
+                </g>
+
+                <text x="124" y="104" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="54" font-weight="700">Н</text>
+
+                <text x="164" y="104" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="34">+</text>
+
+                <!-- Око Гора в треугольнике -->
+                <g stroke="#3c4a52" stroke-width="3" fill="none" stroke-linejoin="round">
+                  <path d="M210 118 L238 62 L266 118 Z" />
+                  <path d="M220 92 q18 -12 36 0 q-18 14 -36 0 z" />
+                  <circle cx="238" cy="92" r="5" />
+                  <path d="M238 100 q-2 12 4 18" />
+                  <path d="M246 96 q12 2 16 -6" />
+                </g>
+                <text x="288" y="104" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700">?</text>
+              </svg>
+            </div>
+
+            <p class="riddle-text">
+              На железной табличке, прикрученной к пирамиде, выбито:<br /><br />
+              <b>🐊 Н + 👁</b> — крокодил Себек, буква «Н» и Око Гора<br />
+              в треугольнике. Это не картинки, а части одного слова.<br /><br />
+              Добавь к «Н» вторую часть — и получишь то,<br />
+              чем воин разит врага, а фараон режет жертву.
+            </p>
+
+            <p class="rebus-hint">
+              Подсказка на карточке: «У фараона был жезл, у воина — это. Око Гора — вторая часть».
+            </p>
+          </div>
+
+          <div id="riddle-yakor" class="hidden">
+            <div class="parchment steel">
+              <svg viewBox="0 0 320 200" role="img" aria-label="Железная табличка с ольхи: рисунок яка с запятой, рисунок коры с двумя запятыми, буквы Р и Ь">
+                <defs>
+                  <linearGradient id="yakorSteel" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#c6cfd2" />
+                    <stop offset="0.5" stop-color="#99a5aa" />
+                    <stop offset="1" stop-color="#748187" />
+                  </linearGradient>
+                  <radialGradient id="yakorStain">
+                    <stop offset="0" stop-color="rgba(48, 66, 58, 0.3)" />
+                    <stop offset="1" stop-color="rgba(48, 66, 58, 0)" />
+                  </radialGradient>
+                </defs>
+
+                <path
+                  d="M20 20 L52 12 L88 19 L126 10 L164 18 L202 11 L240 18 L276 12 L296 34 L288 68 L298 102 L290 136 L298 168 L270 186 L234 178 L198 190 L160 182 L122 190 L86 183 L48 189 L22 166 L30 132 L20 98 L28 62 Z"
+                  fill="url(#yakorSteel)"
+                  stroke="#55636b"
+                  stroke-width="3"
+                />
+                <path
+                  d="M20 20 L52 12 L88 19 L126 10 L164 18 L202 11 L240 18 L276 12 L296 34 L288 68 L298 102 L290 136 L298 168 L270 186 L234 178 L198 190 L160 182 L122 190 L86 183 L48 189 L22 166 L30 132 L20 98 L28 62 Z"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.3)"
+                  stroke-width="4"
+                />
+                <ellipse cx="62" cy="158" rx="38" ry="20" fill="url(#yakorStain)" />
+                <ellipse cx="262" cy="46" rx="30" ry="18" fill="url(#yakorStain)" />
+
+                <g fill="#5c6a73">
+                  <circle cx="38" cy="36" r="3.4" />
+                  <circle cx="282" cy="34" r="3.4" />
+                  <circle cx="38" cy="166" r="3.4" />
+                  <circle cx="284" cy="164" r="3.4" />
+                </g>
+
+                <!-- як: лохматое тело, рога, ноги, хвост -->
+                <g fill="#3c4a52">
+                  <ellipse cx="58" cy="70" rx="26" ry="14" />
+                  <path d="M32 74 q5 13 10 1 q5 13 10 1 q5 13 10 1 q5 13 10 1 q5 13 10 1 q5 11 8 0 L82 74 Z" />
+                  <circle cx="30" cy="66" r="9" />
+                  <path d="M25 60 q-8 -10 -15 -7 q6 4 8 9 z" />
+                  <path d="M35 59 q5 -11 12 -9 q-5 4 -6 10 z" />
+                  <rect x="39" y="82" width="5" height="16" rx="2" />
+                  <rect x="51" y="84" width="5" height="15" rx="2" />
+                  <rect x="63" y="82" width="5" height="16" rx="2" />
+                  <rect x="74" y="80" width="5" height="15" rx="2" />
+                </g>
+                <circle cx="27" cy="64" r="1.7" fill="#e8f2f4" />
+
+                <!-- одна запятая справа от яка -->
+                <text x="101" y="90" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="52" font-weight="700">,</text>
+
+                <text x="118" y="84" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="30">+</text>
+
+                <!-- кора: бревно с кольцами и трещинами коры -->
+                <g stroke="#3c4a52" fill="none" stroke-width="3" stroke-linejoin="round">
+                  <path d="M136 54 L190 48 L197 94 L143 100 Z" fill="#3c4a52" fill-opacity=".16" />
+                  <ellipse cx="190" cy="71" rx="7" ry="23" />
+                  <path d="M190 60 q-4 5 0 11 q4 5 0 11" stroke-width="1.8" />
+                  <path d="M142 60 L148 96 M154 58 L160 95 M166 56 L172 94 M178 54 L183 93" stroke-width="1.5" opacity=".75" />
+                  <path d="M146 46 q-9 -11 -1 -17" stroke-width="2.2" />
+                </g>
+
+                <!-- две запятые справа от коры -->
+                <text x="204" y="90" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="52" font-weight="700">,</text>
+                <text x="218" y="90" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="52" font-weight="700">,</text>
+
+                <text x="232" y="84" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="26">+</text>
+                <text x="248" y="86" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="32">Р</text>
+                <text x="264" y="86" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="26">+</text>
+                <text x="280" y="86" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="32">Ь</text>
+
+                <text x="160" y="170" text-anchor="middle" fill="#3c4a52" font-family="Georgia, 'Times New Roman', serif" font-size="14" letter-spacing="5">ОЛЬХА</text>
+              </svg>
+            </div>
+
+            <p class="riddle-text">
+              На табличке, прикрученной к ольхе ржавыми гвоздями, выбито:<br /><br />
+              <b>[як], + [кора],, + Р + Ь</b><br /><br />
+              Як — одна запятая справа: убираем последнюю букву.<br />
+              Кора — две запятые справа: убираем две последние буквы.<br />
+              К тому, что осталось, прибавь «Р» и «Ь».
+            </p>
+
+            <p class="rebus-hint">
+              Подсказка на карточке: «Швырни в волну — уйдёт на дно, а вынь на сушу — тянет дно. Железный рот, чугунный зев, не ест, не пьёт — весит и ждёт».
+            </p>
+          </div>
+
+          <div id="riddle-solved" class="riddle-solved hidden">
+            <b>МАСКА</b>
+            <p>Маска мельника ждёт на дне под сомом.</p>
+          </div>
+
+          <form id="riddle-form" class="riddle-form" autocomplete="off">
+            <label for="riddle-input">Впиши разгадку</label>
+            <div class="riddle-row">
+              <input
+                id="riddle-input"
+                name="answer"
+                type="text"
+                maxlength="24"
+                placeholder="слово..."
+                autocapitalize="off"
+                spellcheck="false"
+              />
+              <button class="primary-btn" type="submit">ПРОВЕРИТЬ</button>
+            </div>
+            <p class="riddle-hint" id="riddle-hint"></p>
+          </form>
+
+          <p id="riddle-foot" class="tiny center"></p>
+        </div>
+      </section>
+
+      <!-- ================= СУНДУК С КОДОМ ================= -->
+      <section id="screen-chest" class="screen hidden">
+        <div class="panel chest-panel">
+          <header class="sub-head">
+            <button class="back-btn" id="btn-chest-close" aria-label="Назад">←</button>
+            <div class="sub-title">
+              <p class="overline">Под килем разбитого корабля</p>
+              <h2>СУНДУК С КОДОМ</h2>
+            </div>
+          </header>
+
+          <p class="lead">
+            Кованый сундук окован ржавыми полосами. На крышке выбито:
+            «Слово, что держит всех вместе». Введи кодовое слово.
+          </p>
+
+          <div class="chest-art" aria-hidden="true">
+            <svg viewBox="0 0 220 150">
+              <rect x="30" y="62" width="160" height="74" rx="10" fill="#6a3f1e" stroke="#3d2410" stroke-width="4" />
+              <path d="M30 62 Q110 8 190 62" fill="#7a4a24" stroke="#3d2410" stroke-width="4" />
+              <rect x="88" y="74" width="44" height="36" rx="5" fill="#e2b04a" stroke="#7a5a1a" stroke-width="3" />
+              <circle cx="110" cy="88" r="5" fill="#3d2410" />
+              <path d="M110 92 v12" stroke="#3d2410" stroke-width="3" />
+              <path d="M30 96 h160 M30 118 h160" stroke="#3d2410" stroke-width="3" opacity=".6" />
+            </svg>
+          </div>
+
+          <form id="chest-form" class="riddle-form" autocomplete="off">
+            <label for="chest-input">Впиши кодовое слово</label>
+            <div class="riddle-row">
+              <input
+                id="chest-input"
+                name="code"
+                type="text"
+                maxlength="24"
+                placeholder="слово..."
+                autocapitalize="off"
+                spellcheck="false"
+              />
+              <button class="primary-btn" type="submit">ОТКРЫТЬ</button>
+            </div>
+            <p class="riddle-hint" id="chest-hint"></p>
+          </form>
+
+          <div id="chest-reward" class="chest-reward hidden">
+            <b>СУНДУК ОТКРЫТ</b>
+            <p>Главный приз: <span class="coin"></span>100 000 монет уже в кошельке.</p>
+          </div>
+
+          <h3 class="chest-hints-title">ПОДСКАЗКИ ЗА МОНЕТЫ</h3>
+          <div id="chest-hints" class="chest-hints"></div>
+          <p class="tiny center">Чем больше подсказок — тем ближе кодовое слово. Главный приз: 100 000 монет.</p>
+        </div>
+      </section>
+
+      <!-- ================= ПИРАТСКИЙ ВОПРОС ================= -->
+      <div id="pirate-quiz" class="pirate-quiz hidden">
+        <div class="pirate-card">
+          <p class="overline">Бутылка с запиской от пирата</p>
+          <p class="pirate-word" id="pq-en">family</p>
+          <p class="pirate-translation" id="pq-ru">семья</p>
+          <p class="pirate-question">Верный ли перевод на русский?</p>
+          <div class="pirate-actions">
+            <button id="pq-yes" class="primary-btn" type="button">ДА</button>
+            <button id="pq-no" class="ghost-btn" type="button">НЕТ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= НАЧАТЬ СНАЧАЛА ================= -->
+      <div
+        id="reset-modal"
+        class="reset-modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reset-title"
+      >
+        <div class="reset-card">
+          <p class="overline">Новая партия</p>
+          <h2 id="reset-title">НАЧАТЬ СНАЧАЛА?</h2>
+          <p class="reset-text">
+            Монеты, покупки, открытые карты, клады и задания обнулятся. Вернуть старый прогресс
+            будет нельзя.
+          </p>
+          <div class="reset-actions">
+            <button id="btn-reset-no" class="ghost-btn" type="button">ОСТАВИТЬ</button>
+            <button id="btn-reset-yes" class="primary-btn" type="button">СБРОСИТЬ</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast"></div>
+    </div>
+
+    <script src="vendor/matter.min.js"></script>
+    <script type="module" src="src/main.js?v=15"></script>
+  </body>
+</html>
