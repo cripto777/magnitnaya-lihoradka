@@ -90,6 +90,35 @@ const server = createServer(async (request, response) => {
   createReadStream(found.file).pipe(response);
 });
 
-server.listen(port, host, () => {
+let retries = 0;
+
+function start() {
+  server.listen(port, host);
+}
+
+server.once("listening", () => {
+  retries = 0;
   console.log(`Game server on http://${host}:${port}`);
 });
+
+// Hosting panels often start the new process before the old one lets go of the port.
+// Wait for the port instead of crashing, up to about one minute.
+server.on("error", (error) => {
+  if (error.code === "EADDRINUSE" && retries < 60) {
+    retries += 1;
+    console.log(`Port ${port} is busy, retry ${retries} of 60 in 1 s`);
+    setTimeout(start, 1000);
+    return;
+  }
+  console.error(error);
+  process.exit(1);
+});
+
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  });
+}
+
+start();
