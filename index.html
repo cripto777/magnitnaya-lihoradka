@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=19" />
+    <link rel="stylesheet" href="styles.css?v=20" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -119,11 +119,11 @@
             <p class="overline">Telegram Mini App</p>
             <div class="map-title-row">
               <h1>МАГНИТНАЯ<br /><em>ЛИХОРАДКА</em></h1>
-              <div class="wallet">
+              <button type="button" class="wallet wallet-btn" id="map-wallet" aria-label="Открыть кошелёк">
                 <span class="wallet-label">Кошелёк</span>
                 <span class="wallet-value"><span class="coin"></span><b id="map-money">0</b></span>
                 <span class="wallet-gems">💎 <b id="map-gems">0</b></span>
-              </div>
+              </button>
             </div>
             <button id="btn-reset" class="reset-btn" type="button">Начать сначала</button>
             <p class="lead">
@@ -173,37 +173,89 @@
             <p class="health-hint">Каждый заброс тратит силы. Еда восполняет их.</p>
           </div>
 
-          <div class="pick-group">
-            <div class="pick-head"><h3>Магниты</h3><span class="dim">сила и радиус</span></div>
-            <div class="cards shop-cards" id="shop-magnets"></div>
+          <!-- Разделы магазина: нажатие открывает экран товаров раздела. -->
+          <div class="shop-menu" id="shop-menu">
+            <button class="shop-section-btn" type="button" data-shop-cat="magnets">
+              <span class="shop-section-icon">🧲</span>
+              <span class="shop-section-text"><b>Магниты</b><i>сила и радиус</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="ropes">
+              <span class="shop-section-icon">🪢</span>
+              <span class="shop-section-text"><b>Верёвки</b><i>прочность, длина, скорость</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="food">
+              <span class="shop-section-icon">🍎</span>
+              <span class="shop-section-text"><b>Еда</b><i>полезная и вредная</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="gear">
+              <span class="shop-section-icon">🧤</span>
+              <span class="shop-section-text"><b>Снаряжение</b><i>одежда на каждый день</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="vessels">
+              <span class="shop-section-icon">🚤</span>
+              <span class="shop-section-text"><b>Транспорт</b><i>дальше и глубже</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="gems">
+              <span class="shop-section-icon">💎</span>
+              <span class="shop-section-text"><b>Алмазы</b><i>пополнить за Telegram Stars</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="paid">
+              <span class="shop-section-icon">🎁</span>
+              <span class="shop-section-text"><b>Платный скарб</b><i>покупки за алмазы</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
           </div>
 
-          <div class="pick-group">
-            <div class="pick-head"><h3>Верёвки</h3><span class="dim">прочность, длина, скорость</span></div>
-            <div class="cards shop-cards" id="shop-ropes"></div>
-          </div>
+          <!-- Экран выбранного раздела. -->
+          <div class="shop-category hidden" id="shop-category">
+            <div class="shop-cat-head">
+              <button class="ghost-mini" id="btn-shop-sections" type="button">← РАЗДЕЛЫ</button>
+              <h3 id="shop-cat-title"></h3>
+            </div>
 
-          <div class="pick-group">
-            <div class="pick-head"><h3>Еда</h3><span class="dim">полезная и вредная</span></div>
-            <div class="food-grid" id="shop-food"></div>
-          </div>
+            <div class="pick-group" data-shop-group="magnets">
+              <div class="pick-head"><h3>Магниты</h3><span class="dim">сила и радиус</span></div>
+              <div class="cards shop-cards" id="shop-magnets"></div>
+            </div>
 
-          <div class="pick-group">
-            <div class="pick-head"><h3>Снаряжение</h3><span class="dim">одежда на каждый день</span></div>
-            <div class="gear-list" id="shop-gear"></div>
-          </div>
+            <div class="pick-group" data-shop-group="ropes">
+              <div class="pick-head"><h3>Верёвки</h3><span class="dim">прочность, длина, скорость</span></div>
+              <div class="cards shop-cards" id="shop-ropes"></div>
+            </div>
 
-          <div class="pick-group">
-            <div class="pick-head"><h3>Транспорт</h3><span class="dim">дальше и глубже</span></div>
-            <div class="vessel-list" id="shop-vessels"></div>
-          </div>
+            <div class="pick-group" data-shop-group="food">
+              <div class="pick-head"><h3>Еда</h3><span class="dim">полезная и вредная</span></div>
+              <div class="food-grid" id="shop-food"></div>
+            </div>
 
-          <div class="pick-group paid-group" id="paid-group">
-            <div class="pick-head"><h3>💎 Алмазы и «Платный скарб»</h3><span class="dim">1 ⭐ = 1 💎</span></div>
-            <p class="paid-note">Пополни алмазы за Telegram Stars. Алмазы и покупки хранятся на сервере и не сгорают.</p>
-            <div class="god-banner hidden" id="shop-god">👑 Режим БОГ: всё выдаётся бесплатно для проверки</div>
-            <div class="gem-packs" id="shop-gem-packs"></div>
-            <div class="paid-list" id="shop-paid"></div>
+            <div class="pick-group" data-shop-group="gear">
+              <div class="pick-head"><h3>Снаряжение</h3><span class="dim">одежда на каждый день</span></div>
+              <div class="gear-list" id="shop-gear"></div>
+            </div>
+
+            <div class="pick-group" data-shop-group="vessels">
+              <div class="pick-head"><h3>Транспорт</h3><span class="dim">дальше и глубже</span></div>
+              <div class="vessel-list" id="shop-vessels"></div>
+            </div>
+
+            <div class="pick-group" data-shop-group="gems">
+              <div class="pick-head"><h3>💎 Алмазы</h3><span class="dim">1 ⭐ = 1 💎</span></div>
+              <p class="paid-note">Пополни алмазы за Telegram Stars. Алмазы хранятся на сервере и не сгорают.</p>
+              <div class="gem-packs" id="shop-gem-packs"></div>
+            </div>
+
+            <div class="pick-group paid-group" id="paid-group" data-shop-group="paid">
+              <div class="pick-head"><h3>«Платный скарб»</h3><span class="dim">покупки за алмазы</span></div>
+              <p class="paid-note">Алмазные покупки хранятся на сервере и не сгорают.</p>
+              <div class="god-banner hidden" id="shop-god">👑 Режим БОГ: всё выдаётся бесплатно для проверки</div>
+              <div class="paid-list" id="shop-paid"></div>
+            </div>
           </div>
 
           <div class="panel-cta">
@@ -938,10 +990,28 @@
         </div>
       </div>
 
+      <!-- ================= КОШЕЛЁК ================= -->
+      <div
+        id="wallet-modal"
+        class="reset-modal wallet-modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wallet-title"
+      >
+        <div class="reset-card wallet-card">
+          <p class="overline">Кошелёк</p>
+          <h2 id="wallet-title">ЧТО ЕСТЬ</h2>
+          <div id="wallet-body" class="wallet-body"></div>
+          <div class="reset-actions">
+            <button id="btn-wallet-close" class="primary-btn" type="button">ЗАКРЫТЬ</button>
+          </div>
+        </div>
+      </div>
+
       <div id="toast" class="toast"></div>
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=19"></script>
+    <script type="module" src="src/main.js?v=20"></script>
   </body>
 </html>

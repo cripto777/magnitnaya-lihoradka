@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=19';
+} from './data.js?v=20';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -586,6 +586,7 @@ const LOCATION_QUESTS = {
     'Снять табличку с ребусом',
     'Прыгать по кочкам и есть клюкву',
     'Унять бобра-плотника',
+    'Поднять находки из водорослей',
     'Серебряный пояс «Ефросиня»',
     'Ольховый браслет с бриллиантами',
     'Сундук мельника',
@@ -617,6 +618,60 @@ const LOCATION_QUESTS = {
     'Пряжка от пиратского ремня',
   ],
 };
+
+/** Сколько заданий выполнено в каждой локации — для счётчика на карте. */
+function locationQuestStats(game) {
+  const q = game.quests;
+  const f = q.fountains;
+  const a = q.amsterdam;
+  const m = q.mill;
+  const mi = q.minsk;
+  const t = q.tsnyansk;
+  const s = q.swamps;
+  const e = q.egypt;
+  const mv = q.maldives;
+  const count = (...flags) => flags.filter(Boolean).length;
+  return {
+    fountains: { done: count(f.coin), total: 1 },
+    amsterdam: { done: count(a.crossed, a.vane, a.bike, a.safe, a.amphora, a.treasure, a.pirate), total: 7 },
+    mill: { done: count(m.tablet, m.mask, m.millstone, m.wheel, m.bird, m.gold), total: 6 },
+    minsk: { done: count(mi.pendulum, mi.kolobike, mi.track, mi.tablet, mi.tokens, mi.glass, mi.marker), total: 7 },
+    tsnyansk: { done: count(t.key, t.rebus, t.phone, t.amber, t.pedal, t.bottles), total: 6 },
+    swamps: {
+      done: count(
+        s.horseshoe,
+        s.rebus,
+        s.cranberry,
+        s.bell,
+        s.bell && s.millerChest && s.belt && s.bracelet && s.toolbox && s.moto,
+        s.belt,
+        s.bracelet,
+        s.millerChest,
+        s.toolbox,
+        s.moto
+      ),
+      total: 10,
+    },
+    egypt: { done: count(e.tablet, e.rebus, e.spearhead, e.belt, e.seal, e.sword, e.mummy, e.jewelry), total: 8 },
+    maldives: {
+      done: count(
+        mv.wreckTowed,
+        mv.chestOpen,
+        mv.coralKey,
+        mv.wheel,
+        mv.anchor,
+        mv.motor,
+        mv.barbossa,
+        mv.eye,
+        mv.cutlass,
+        mv.goblet,
+        mv.corks >= 3,
+        mv.buckle
+      ),
+      total: 12,
+    },
+  };
+}
 
 /** Раскрывающийся список заданий локации для карты. */
 function mapQuestsHTML(locId) {
@@ -721,6 +776,10 @@ export class UI {
       mapProgress: document.getElementById('map-progress'),
       mapBoat: document.getElementById('map-boat'),
       mapDetail: document.getElementById('map-detail'),
+      mapWallet: document.getElementById('map-wallet'),
+      walletModal: document.getElementById('wallet-modal'),
+      walletBody: document.getElementById('wallet-body'),
+      walletClose: document.getElementById('btn-wallet-close'),
       travelBtn: document.getElementById('btn-travel'),
       shopBtn: document.getElementById('btn-shop'),
       resetBtn: document.getElementById('btn-reset'),
@@ -729,6 +788,10 @@ export class UI {
       resetNo: document.getElementById('btn-reset-no'),
 
       shop: document.getElementById('screen-shop'),
+      shopMenu: document.getElementById('shop-menu'),
+      shopCategory: document.getElementById('shop-category'),
+      shopCatTitle: document.getElementById('shop-cat-title'),
+      shopSections: document.getElementById('btn-shop-sections'),
       shopMoney: document.getElementById('shop-money'),
       shopMagnets: document.getElementById('shop-magnets'),
       shopRopes: document.getElementById('shop-ropes'),
@@ -816,6 +879,7 @@ export class UI {
     this.readingPrev = -1;
     this.readingStep = -1;
     this.pickHandler = (e) => this.onPick(e);
+    this.shopCat = '';
 
     this.bind();
     this.syncSound();
@@ -976,6 +1040,18 @@ export class UI {
     });
 
     this.el.shopBtn.addEventListener('click', () => this.game.openShop());
+    if (this.el.mapWallet) {
+      this.el.mapWallet.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.openWallet();
+      });
+    }
+    if (this.el.walletClose) this.el.walletClose.addEventListener('click', () => this.closeWallet());
+    if (this.el.walletModal) {
+      this.el.walletModal.addEventListener('click', (e) => {
+        if (e.target === this.el.walletModal) this.closeWallet();
+      });
+    }
     if (this.el.resetBtn) this.el.resetBtn.addEventListener('click', () => this.openReset());
     if (this.el.resetNo) this.el.resetNo.addEventListener('click', () => this.closeReset());
     if (this.el.resetYes) this.el.resetYes.addEventListener('click', () => this.game.startOver());
@@ -986,7 +1062,31 @@ export class UI {
       });
     }
     this.el.loadoutShop.addEventListener('click', () => this.game.openShop());
-    this.el.shopBack.addEventListener('click', () => this.game.closeShop());
+    if (this.el.shopMenu) {
+      this.el.shopMenu.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-shop-cat]');
+        if (!btn) return;
+        this.game.audio.ui();
+        this.shopCat = btn.dataset.shopCat;
+        this.refreshShop();
+      });
+    }
+    if (this.el.shopSections) {
+      this.el.shopSections.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.shopCat = '';
+        this.refreshShop();
+      });
+    }
+    this.el.shopBack.addEventListener('click', () => {
+      this.game.audio.ui();
+      if (this.shopCat) {
+        this.shopCat = '';
+        this.refreshShop();
+      } else {
+        this.game.closeShop();
+      }
+    });
     this.el.shopDone.addEventListener('click', () => this.game.closeShop());
     this.el.loadoutBack.addEventListener('click', () => {
       this.game.audio.ui();
@@ -1111,6 +1211,57 @@ export class UI {
     this.updateGems();
   }
 
+  // --- кошелёк ------------------------------------------------------------
+
+  openWallet() {
+    this.refreshWallet();
+    this.el.walletModal.classList.remove('hidden');
+  }
+
+  closeWallet() {
+    this.el.walletModal.classList.add('hidden');
+  }
+
+  /** Что уже куплено: снасть, одежда, транспорт, алмазные товары. */
+  refreshWallet() {
+    const game = this.game;
+    const lit = (arr) => arr.filter(Boolean);
+    const block = (title, items) => `<div class="wallet-section">
+      <h3>${title}</h3>
+      ${items.length ? `<ul>${items.join('')}</ul>` : '<p class="wallet-empty">Пока ничего</p>'}
+    </div>`;
+
+    const magnets = lit(MAGNETS.filter((m) => game.ownedMagnets.has(m.id)).map((m) => `<li>${m.name}</li>`));
+    const ropes = lit(ROPES.filter((r) => game.ownedRopes.has(r.id)).map((r) => `<li>${r.name}</li>`));
+    const gear = lit(GEAR_ITEMS.filter((g) => game.ownedGear.has(g.id)).map((g) => `<li>${g.name}</li>`));
+    const vessels = lit(
+      VESSELS.filter((v) => game.ownedVessels.has(v.id)).map(
+        (v) => `<li>${v.name}${game.vesselId === v.id ? ' <em>· выбрано</em>' : ''}</li>`
+      )
+    );
+    const paid = lit(
+      GEM_ITEMS.filter((it) => (it.permanent && game.hasGemItem(it.id)) || (it.charge && game.gemCharge(it.id) > 0)).map(
+        (it) =>
+          `<li>${it.icon || '💎'} ${it.name}${
+            it.charge ? ` <em>· ${game.gemCharge(it.id)} шт.</em>` : ' <em>· куплено</em>'
+          }</li>`
+      )
+    );
+
+    this.el.walletBody.innerHTML = `
+      <div class="wallet-balance">
+        <div class="wallet-bal-item"><span class="coin"></span><b>${fmtCoins(game.coins)}</b><i>монеты</i></div>
+        <div class="wallet-bal-item gems"><span>💎</span><b>${game.gemBalance}</b><i>алмазы</i></div>
+      </div>
+      <p class="wallet-locs">Открыто локаций: <b>${game.unlocked.size} из ${LOCATIONS.length}</b></p>
+      ${block('Магниты', magnets)}
+      ${block('Верёвки', ropes)}
+      ${block('Снаряжение', gear)}
+      ${block('Транспорт', vessels)}
+      ${block('Алмазные покупки', paid)}
+    `;
+  }
+
   /** Баланс алмазов в карте и магазине. */
   updateGems() {
     const gems = String(this.game.gemBalance);
@@ -1171,6 +1322,7 @@ export class UI {
 
   refreshMap() {
     const game = this.game;
+    const stats = locationQuestStats(game);
 
     this.el.route.innerHTML = LOCATIONS.map((loc, i) => {
       const unlocked = game.unlocked.has(loc.id);
@@ -1194,7 +1346,11 @@ export class UI {
       }" type="button" data-id="${loc.id}">
         <span class="node-dot">${locIcon(loc.id)}</span>
         <span class="node-body">
-          <span class="node-name">${loc.name}${LOCATION_QUESTS[loc.id] ? ' <span class="node-quest-mark">📋 задания</span>' : ''}</span>
+          <span class="node-name">${loc.name}${
+            stats[loc.id]
+              ? ` <span class="node-quest-count ${stats[loc.id].done === stats[loc.id].total ? 'complete' : ''}">${stats[loc.id].done} из ${stats[loc.id].total}</span>`
+              : ''
+          }</span>
           <span class="node-meta">${meta}</span>
         </span>
         <span class="node-index">${String(i + 1).padStart(2, '0')}</span>
@@ -1248,6 +1404,7 @@ export class UI {
 
   showShop() {
     this.hideScreens();
+    this.shopCat = '';
     this.el.shop.classList.remove('hidden');
     this.el.hud.classList.add('hidden');
     this.el.weightPanel.classList.add('hidden');
@@ -1258,6 +1415,24 @@ export class UI {
 
   refreshShop() {
     const game = this.game;
+    const cat = this.shopCat || '';
+    const titles = {
+      magnets: 'Магниты',
+      ropes: 'Верёвки',
+      food: 'Еда',
+      gear: 'Снаряжение',
+      vessels: 'Транспорт',
+      gems: 'Алмазы',
+      paid: 'Платный скарб',
+    };
+    if (this.el.shopMenu) this.el.shopMenu.classList.toggle('hidden', Boolean(cat));
+    if (this.el.shopCategory) this.el.shopCategory.classList.toggle('hidden', !cat);
+    if (this.el.shopCatTitle) this.el.shopCatTitle.textContent = titles[cat] || '';
+    if (this.el.shop) {
+      for (const group of this.el.shop.querySelectorAll('[data-shop-group]')) {
+        group.classList.toggle('hidden', group.dataset.shopGroup !== cat);
+      }
+    }
 
     this.el.shopMagnets.innerHTML = MAGNETS.map((m) =>
       shopCardHTML(m, 'magnet', {

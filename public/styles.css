@@ -3138,7 +3138,41 @@ h2 {
 .paid-use { padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(255, 190, 70, 0.55); background: rgba(90, 65, 20, 0.75); color: #ffe1a0; font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
 
 /* ================= Задания на карте ================= */
-.node-quest-mark { font-size: 10px; font-weight: 600; color: #9fd6ff; white-space: nowrap; }
+.node-quest-count { font-size: 10px; font-weight: 700; color: #9fd6ff; white-space: nowrap; }
+.node-quest-count.complete { color: #7ee08f; }
+
+/* ================= Кошелёк ================= */
+/* ================= Разделы магазина ================= */
+.shop-menu { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.shop-section-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(120, 190, 255, 0.28); background: rgba(12, 30, 42, 0.72); color: #eaf6ff; font: inherit; text-align: left; cursor: pointer; }
+.shop-section-btn:active { transform: scale(0.98); }
+.shop-section-icon { font-size: 22px; line-height: 1; flex: 0 0 auto; }
+.shop-section-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.shop-section-text b { font-size: 15px; font-weight: 800; color: #f5ecdc; }
+.shop-section-text i { font-style: normal; font-size: 11px; color: var(--muted); }
+.shop-section-arrow { font-size: 22px; line-height: 1; color: #9fd6ff; flex: 0 0 auto; }
+.shop-category { margin-top: 10px; }
+.shop-cat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.shop-cat-head h3 { margin: 0; font-size: 16px; color: #f5ecdc; }
+.wallet-btn { cursor: pointer; font: inherit; color: inherit; text-align: right; appearance: none; -webkit-appearance: none; }
+.wallet-btn:active { transform: scale(0.97); }
+.wallet-modal .wallet-card { max-height: 86vh; overflow-y: auto; text-align: left; }
+.wallet-modal .wallet-card h2 { text-align: left; }
+.wallet-balance { display: flex; gap: 10px; margin: 4px 0 10px; }
+.wallet-bal-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; border-radius: 13px; background: rgba(255, 181, 69, 0.09); border: 1px solid rgba(255, 181, 69, 0.26); }
+.wallet-bal-item b { font-size: 19px; font-weight: 900; color: var(--amber); font-variant-numeric: tabular-nums; }
+.wallet-bal-item i { font-size: 10px; font-style: normal; color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em; }
+.wallet-bal-item.gems { background: rgba(120, 190, 255, 0.1); border-color: rgba(120, 190, 255, 0.3); }
+.wallet-bal-item.gems b { color: #9fd6ff; }
+.wallet-locs { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.wallet-locs b { color: #eaf6ff; }
+.wallet-section { margin-bottom: 12px; }
+.wallet-section h3 { margin: 0 0 5px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #9fd6ff; }
+.wallet-section ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.wallet-section li { padding: 7px 10px; border-radius: 9px; background: rgba(8, 20, 27, 0.7); border: 1px solid rgba(90, 140, 165, 0.25); font-size: 13px; font-weight: 700; color: #eaf6ff; }
+.wallet-section li em { font-style: normal; font-weight: 600; color: #a8c2cf; font-size: 11px; }
+.wallet-empty { margin: 0; font-size: 12px; color: var(--muted); }
+.wallet-modal .reset-actions { margin-top: 4px; }
 .map-quests { margin-top: 10px; border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 12px; background: rgba(12, 30, 42, 0.7); overflow: hidden; }
 .map-quests > summary { padding: 10px 12px; cursor: pointer; font-size: 13px; font-weight: 800; color: #cfe9f7; list-style: none; }
 .map-quests > summary::-webkit-details-marker { display: none; }
