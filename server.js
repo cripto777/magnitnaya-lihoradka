@@ -1,14 +1,28 @@
 // Node web server for hosting the game outside Cloudflare (for example on bothost.ru).
-// It only serves the static build from ./public and sends index.html for unknown paths.
+// It serves the static build from ./public, the game API for Telegram players,
+// the bot webhook and a private stats page.
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  apiSave,
+  apiSession,
+  handleUpdate,
+  initTelegram,
+  isTelegramReady,
+  secretMatches,
+  statsPage,
+  webhookPathSecret,
+} from "./tg.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "public");
 const port = Number(process.env.PORT) || 3000;
 const host = process.env.HOST || "0.0.0.0";
+
+// Ограничение размера тела запроса для API.
+const MAX_BODY = 80 * 1024;
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -53,16 +67,115 @@ async function findFile(urlPath) {
   return null;
 }
 
+function sendJson(response, status, data) {
+  const text = JSON.stringify(data);
+  response.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(text),
+    "Cache-Control": "no-store",
+  });
+  response.end(text);
+}
+
+/** Читает JSON-тело запроса. Возвращает null, если оно не JSON или слишком большое. */
+function readJson(request) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    let tooBig = false;
+    request.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        tooBig = true;
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      if (tooBig) return resolve(null);
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch {
+        resolve(null);
+      }
+    });
+    request.on("error", () => resolve(null));
+  });
+}
+
+async function handlePost(request, response, pathname) {
+  // Вебхук бота: POST /tg/<секрет>?secret=<секрет>.
+  const pathSecret = webhookPathSecret(pathname);
+  if (pathSecret) {
+    // Telegram шлёт секрет и в адресе, и в заголовке; проверяем оба.
+    const header = request.headers["x-telegram-bot-api-secret-token"];
+    if (!secretMatches(pathSecret) || !secretMatches(header)) {
+      response.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Forbidden");
+      return;
+    }
+    const update = await readJson(request);
+    response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    response.end("ok");
+    if (update) {
+      handleUpdate(update).catch((error) => console.error("Webhook update failed:", error.message));
+    }
+    return;
+  }
+
+  if (pathname === "/api/session" || pathname === "/api/save") {
+    const body = await readJson(request);
+    if (!body) {
+      sendJson(response, 400, { ok: false, error: "bad json" });
+      return;
+    }
+    const result = pathname === "/api/session" ? await apiSession(body) : await apiSave(body);
+    sendJson(response, result.status, result.body);
+    return;
+  }
+
+  response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+  response.end("Not Found");
+}
+
 const server = createServer(async (request, response) => {
+  const url = new URL(request.url || "/", "http://localhost");
+  const pathname = url.pathname;
+
+  if (request.method === "POST") {
+    await handlePost(request, response, pathname);
+    return;
+  }
+
   if (request.method !== "GET" && request.method !== "HEAD") {
-    response.writeHead(405, { Allow: "GET, HEAD" });
+    response.writeHead(405, { Allow: "GET, HEAD, POST" });
     response.end("Method Not Allowed");
     return;
   }
 
-  if (request.url === "/health" || request.url === "/healthz") {
+  if (pathname === "/health" || pathname === "/healthz") {
     response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     response.end("ok");
+    return;
+  }
+
+  // Статистика: /stats?key=<BOT_WEBHOOK_SECRET>
+  if (pathname === "/stats") {
+    const key = url.searchParams.get("key") || "";
+    if (!isTelegramReady() || !secretMatches(key)) {
+      response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Not Found");
+      return;
+    }
+    const html = statsPage();
+    response.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Length": Buffer.byteLength(html),
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    });
+    if (request.method === "HEAD") response.end();
+    else response.end(html);
     return;
   }
 
@@ -122,4 +235,5 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
   });
 }
 
+initTelegram().catch((error) => console.error("Telegram start failed:", error.message));
 start();

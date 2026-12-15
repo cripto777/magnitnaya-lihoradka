@@ -10,7 +10,7 @@
 //  Здесь ничего переписывать не нужно: размер и вид берутся из def.
 // ============================================================================
 
-import { FINDS, findDef, locationDef } from './data.js?v=17';
+import { FINDS, findDef, locationDef } from './data.js?v=18';
 
 const M = window.Matter;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

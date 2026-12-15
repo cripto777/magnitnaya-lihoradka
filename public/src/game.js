@@ -29,19 +29,19 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=17';
-import { AudioKit } from './audio.js?v=17';
-import { PlayerController } from './player.js?v=17';
-import { River } from './river.js?v=17';
-import { Renderer } from './render.js?v=17';
-import { UI } from './ui.js?v=17';
+} from './data.js?v=18';
+import { AudioKit } from './audio.js?v=18';
+import { PlayerController } from './player.js?v=18';
+import { River } from './river.js?v=18';
+import { Renderer } from './render.js?v=18';
+import { UI } from './ui.js?v=18';
+import { SAVE_KEY, scheduleSave, flushNow, resetServerSave } from './net.js?v=18';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
 const TAU = Math.PI * 2;
 
-const SAVE_KEY = 'magnet-fever-save-v2';
 const OLD_SAVE_KEY = 'magnet-fever-save-v1';
 // 3: постоянные покупки и расходуемое лежат в разных блоках.
 const SAVE_VERSION = 3;
@@ -368,6 +368,7 @@ export class Game {
       // Во время сброса не записываем старую партию обратно в сейв.
       if (this.resetting) return;
       if (this.state !== 'menu') this.save();
+      flushNow();
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flush();
@@ -386,6 +387,7 @@ export class Game {
     } catch (e) {
       /* приватный режим — игра и так без сохранения */
     }
+    resetServerSave();
     if (this.ui) {
       this.ui.closeReset();
       this.ui.toast('Прогресс сброшен. Новая партия…', 1200);
@@ -400,44 +402,44 @@ export class Game {
   }
 
   save() {
+    const payload = {
+      version: SAVE_VERSION,
+
+      // Куплено навсегда: снасть, одежда, транспорт, карты и прогресс.
+      permanent: {
+        magnets: [...this.ownedMagnets],
+        ropes: [...this.ownedRopes],
+        gear: [...this.ownedGear],
+        vessels: [...this.ownedVessels],
+        vesselId: this.vesselId,
+        unlocked: [...this.unlocked],
+        quests: this.quests,
+        stats: this.locationStats,
+      },
+
+      // Расходуемое: деньги, здоровье, съеденная еда, счётчики.
+      consumable: {
+        coins: this.coins,
+        health: this.health,
+        knownFood: [...this.knownFood],
+        casts: this.casts,
+      },
+
+      bestHaul: this.bestHaul,
+      aboard: this.aboard,
+      boatT: this.boatT,
+      boat: this.boat,
+      location: this.locationId,
+      selected: this.selectedId,
+      gear: { magnetId: this.player.magnet.id, ropeId: this.player.rope.id },
+    };
     try {
-      localStorage.setItem(
-        SAVE_KEY,
-        JSON.stringify({
-          version: SAVE_VERSION,
-
-          // Куплено навсегда: снасть, одежда, транспорт, карты и прогресс.
-          permanent: {
-            magnets: [...this.ownedMagnets],
-            ropes: [...this.ownedRopes],
-            gear: [...this.ownedGear],
-            vessels: [...this.ownedVessels],
-            vesselId: this.vesselId,
-            unlocked: [...this.unlocked],
-            quests: this.quests,
-            stats: this.locationStats,
-          },
-
-          // Расходуемое: деньги, здоровье, съеденная еда, счётчики.
-          consumable: {
-            coins: this.coins,
-            health: this.health,
-            knownFood: [...this.knownFood],
-            casts: this.casts,
-          },
-
-          bestHaul: this.bestHaul,
-          aboard: this.aboard,
-          boatT: this.boatT,
-          boat: this.boat,
-          location: this.locationId,
-          selected: this.selectedId,
-          gear: { magnetId: this.player.magnet.id, ropeId: this.player.rope.id },
-        })
-      );
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
     } catch (e) {
-      /* приватный режим — играем без сохранения */
+      /* приватный режим — играем без локального сохранения */
     }
+    // В Telegram то же сохранение уходит на сервер.
+    scheduleSave(payload);
   }
 
   get location() {
