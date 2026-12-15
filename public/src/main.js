@@ -4,8 +4,8 @@
 //  игру. В обычном браузере всё работает точно так же, просто без haptics.
 // ============================================================================
 
-import { Game } from './game.js?v=18';
-import { startSession, SAVE_KEY } from './net.js?v=18';
+import { Game } from './game.js?v=19';
+import { startSession, SAVE_KEY, getWallet } from './net.js?v=19';
 
 const tg = window.Telegram && window.Telegram.WebApp;
 
@@ -56,7 +56,9 @@ if (!window.Matter) {
   // В Telegram сначала берём сохранение с сервера (прогресс один на всех
   // устройствах), затем запускаем игру. Без Telegram — сразу запускаем.
   const boot = () => {
-    window.magnetFever = new Game(canvas);
+    const game = new Game(canvas);
+    window.magnetFever = game;
+    game.applyWallet(getWallet());
   };
   startSession()
     .then((serverSave) => {

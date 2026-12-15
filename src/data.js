@@ -1102,14 +1102,120 @@ export const CATALOG = {
 
   // --- карты (локации) ---
   fountains: { kind: 'location', price: 0, currency: 'coins', permanent: true },
-  amsterdam: { kind: 'location', price: 0, currency: 'coins', permanent: true },
-  mill: { kind: 'location', price: 200, currency: 'coins', permanent: true },
-  minsk: { kind: 'location', price: 600, currency: 'coins', permanent: true },
-  tsnyansk: { kind: 'location', price: 1200, currency: 'coins', permanent: true },
-  egypt: { kind: 'location', price: 2200, currency: 'coins', permanent: true },
-  swamps: { kind: 'location', price: 2800, currency: 'coins', permanent: true },
-  maldives: { kind: 'location', price: 3800, currency: 'coins', permanent: true },
+  amsterdam: { kind: 'location', price: 1000, currency: 'coins', permanent: true },
+  mill: { kind: 'location', price: 5000, currency: 'coins', permanent: true },
+  minsk: { kind: 'location', price: 10000, currency: 'coins', permanent: true },
+  tsnyansk: { kind: 'location', price: 20000, currency: 'coins', permanent: true },
+  egypt: { kind: 'location', price: 30000, currency: 'coins', permanent: true },
+  swamps: { kind: 'location', price: 40000, currency: 'coins', permanent: true },
+  maldives: { kind: 'location', price: 50000, currency: 'coins', permanent: true },
 };
+
+// ============================================================================
+//  «ПЛАТНЫЙ СКАРБ» И АЛМАЗЫ (💎).
+//  1 ⭐ Telegram Stars = 1 💎. Алмазы и покупки хранит сервер (tg.js),
+//  поэтому цены здесь должны совпадать с GEM_ITEMS в tg.js.
+//  permanent: true — покупается один раз навсегда;
+//  charge: true  — расходуется, можно купить ещё.
+// ============================================================================
+export const GEM_PACKS = [1, 10, 50, 100, 250, 500];
+
+export const GEM_ITEMS = [
+  {
+    id: 'cap_professional',
+    name: 'Кепка «Profeshional»',
+    price: 1,
+    icon: '🧢',
+    permanent: true,
+    effect: '+10% удачи · ремонт магнита при порыве бесплатный',
+    desc: 'Самая дешёвая покупка. Удача растёт на 10%, а когда верёвка рвётся, монеты за ремонт магнита не списываются.',
+  },
+  {
+    id: 'water_live',
+    name: 'Живая вода',
+    price: 10,
+    icon: '💧',
+    charge: true,
+    effect: 'полностью восстанавливает здоровье',
+    desc: 'Бутылка живой воды. Выпей в магазине — здоровье вернётся к максимуму.',
+  },
+  {
+    id: 'balloon_air',
+    name: 'Баллон воздуха',
+    price: 10,
+    icon: '🫧',
+    charge: true,
+    effect: 'жара на Мальдивах не растёт 2 минуты',
+    desc: 'На Мальдивах жара спадает до нуля и не поднимается две минуты. Используй перед жарким забросом.',
+  },
+  {
+    id: 'cloak_magic',
+    name: 'Магическая накидка',
+    price: 50,
+    icon: '🧙',
+    permanent: true,
+    effect: '+20 к здоровью · заброс не тратит силы',
+    desc: 'Накидка бережёт силы: каждый заброс больше не отнимает здоровье, а запас здоровья растёт на 20.',
+  },
+  {
+    id: 'repeller_moray',
+    name: 'Отпугиватель мурены',
+    price: 50,
+    icon: '📡',
+    permanent: true,
+    effect: 'мурена больше не нападает',
+    desc: 'В Египте и на Мальдивах мурена больше не бросается на магнит и не кусает ныряльщика.',
+  },
+  {
+    id: 'repeller_beaver',
+    name: 'Отпугиватель бобра',
+    price: 100,
+    icon: '📢',
+    permanent: true,
+    effect: 'бобр больше не шлёпает по магниту',
+    desc: 'Бобр перестаёт нападать на магнит: улов больше не соскальзывает и находки не теряются.',
+  },
+  {
+    id: 'food_set',
+    name: 'Набор еды',
+    price: 100,
+    icon: '🥘',
+    permanent: true,
+    effect: '+30 к максимальному здоровью навсегда',
+    desc: 'Большой запас еды. Максимальное здоровье растёт на 30 и не уменьшается.',
+  },
+  {
+    id: 'tackle_set',
+    name: 'Набор снасти',
+    price: 200,
+    icon: '🧲',
+    permanent: true,
+    effect: 'магнит N52 и стальной трос сразу',
+    desc: 'Выдаёт лучший магнит «Неодим 52» и стальной трос. Их не нужно покупать за монеты.',
+  },
+  {
+    id: 'double_harvest',
+    name: 'Двойная добыча',
+    price: 250,
+    icon: '💰',
+    charge: true,
+    effect: 'следующий улов даёт двойные монеты',
+    desc: 'Активируй перед забросом: следующий успешный улов принесёт в два раза больше монет.',
+  },
+  {
+    id: 'all_locations',
+    name: 'Все уровни сразу',
+    price: 1000,
+    icon: '🗺',
+    permanent: true,
+    effect: 'открывает все 8 локаций без монет',
+    desc: 'Все восемь локаций открываются сразу и навсегда. Монеты за открытие платить не нужно.',
+  },
+];
+
+export function gemItemDef(id) {
+  return GEM_ITEMS.find((it) => it.id === id) || null;
+}
 
 export function catalogDef(id) {
   return CATALOG[id] || null;

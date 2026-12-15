@@ -13,6 +13,30 @@ let timer = null;
 let pending = null;
 let lastSentAt = 0;
 
+// Кошелёк Telegram-игрока: алмазы, купленные товары и заряды.
+let wallet = { gems: 0, owned: [], charges: {}, god: false };
+
+function setLocalWallet(next) {
+  if (!next || typeof next !== 'object') return wallet;
+  wallet = {
+    gems: Math.max(0, Number(next.gems) || 0),
+    owned: Array.isArray(next.owned) ? next.owned : [],
+    charges: next.charges && typeof next.charges === 'object' ? next.charges : {},
+    god: !!next.god,
+  };
+  return wallet;
+}
+
+/** Текущий кошелёк (для магазина и режима «бог»). */
+export function getWallet() {
+  return wallet;
+}
+
+/** В обычном браузере (без Telegram) платные покупки недоступны. */
+export function isOnline() {
+  return online;
+}
+
 // Как часто отправлять сохранение: не чаще одного раза в 5 секунд.
 const SEND_EVERY = 5000;
 
@@ -42,6 +66,7 @@ export async function startSession() {
     });
     if (!response.ok) return null;
     const data = await response.json();
+    if (data && data.wallet) setLocalWallet(data.wallet);
     return data && data.ok ? data.save || null : null;
   } catch (e) {
     /* нет связи — играем на localStorage */
@@ -107,6 +132,69 @@ export function flushNow() {
   } catch (e) {
     /* сеть недоступна */
   }
+}
+
+// --- Алмазы и Telegram Stars -----------------------------------------------
+
+async function postJson(path, body) {
+  if (!online) throw new Error('offline');
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ initData, ...body }),
+  });
+  const data = await response.json().catch(() => null);
+  if (data && data.wallet) setLocalWallet(data.wallet);
+  if (!response.ok || !data || !data.ok) {
+    const error = new Error((data && data.error) || 'failed');
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+/** Свежий кошелёк с сервера. */
+export async function fetchWallet() {
+  if (!online) return wallet;
+  try {
+    const data = await postJson('/api/wallet', {});
+    return data.wallet || wallet;
+  } catch (e) {
+    return wallet;
+  }
+}
+
+/** Создать счёт на пакет алмазов и открыть окно оплаты Telegram. */
+export async function buyGemPack(stars) {
+  const data = await postJson('/api/invoice', { stars });
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.openInvoice) throw new Error('openInvoice unavailable');
+  const before = wallet.gems;
+  return new Promise((resolve) => {
+    tg.openInvoice(data.url, async (status) => {
+      if (status === 'paid') {
+        // Вебхук может прийти на пару секунд позже: спрашиваем кошелёк несколько раз.
+        for (let i = 0; i < 10; i += 1) {
+          await fetchWallet();
+          if (wallet.gems > before) break;
+          await new Promise((r) => setTimeout(r, 800));
+        }
+      }
+      resolve(status);
+    });
+  });
+}
+
+/** Купить товар из «Платного скарба» за алмазы. */
+export async function buyGemItem(item) {
+  const data = await postJson('/api/buy', { item });
+  return data.wallet || wallet;
+}
+
+/** Потратить один заряд расходуемого товара. */
+export async function useGemItem(item) {
+  const data = await postJson('/api/use', { item });
+  return data.wallet || wallet;
 }
 
 /** «Начать сначала»: стереть сохранение и на сервере. */

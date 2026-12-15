@@ -10,17 +10,24 @@
 //  Здесь ничего переписывать не нужно: размер и вид берутся из def.
 // ============================================================================
 
-import { FINDS, findDef, locationDef } from './data.js?v=18';
+import { FINDS, findDef, locationDef } from './data.js?v=19';
 
 const M = window.Matter;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
 
-function weightedFind(pool) {
-  const total = pool.reduce((s, f) => s + (f.spawn || 1), 0);
+// Удача (кепка «Profeshional»): редким находкам (цена от 300) шанс чуть выше.
+function findWeight(f, luck) {
+  const base = f.spawn || 1;
+  const rare = (f.price || 0) >= 300 || f.treasure;
+  return rare ? base * (1 + (luck || 0)) : base;
+}
+
+function weightedFind(pool, luck) {
+  const total = pool.reduce((s, f) => s + findWeight(f, luck), 0);
   let r = Math.random() * total;
   for (const f of pool) {
-    r -= f.spawn || 1;
+    r -= findWeight(f, luck);
     if (r <= 0) return f;
   }
   return pool[0];
@@ -43,6 +50,8 @@ export class River {
     this.specials = { key: null, treasure: null };
     this.acc = 0;
     this.clock = 0;
+    // Бонус к шансу редкой находки (0.1 = +10% от кепки).
+    this.luck = 0;
 
     this.bed = this.makeBed(scene);
     // Якорь магнита: участвует только в ограничениях, ни с чем не сталкивается.
@@ -305,7 +314,7 @@ export class River {
           : 0.16 + (c / (clusters - 1)) * 0.78 + (Math.random() - 0.5) * 0.06;
       const size = 2 + Math.floor(Math.random() * 2);
       for (let i = 0; i < size; i++) {
-        let def = weightedFind(pool);
+        let def = weightedFind(pool, this.luck);
         // Слишком много тяжёлого в одном месте — убираем лишнее.
         if (def.weight >= 20 && heavyCount >= 1) {
           def = pool.reduce((a, b) => (a.weight <= b.weight ? a : b), pool[0]);

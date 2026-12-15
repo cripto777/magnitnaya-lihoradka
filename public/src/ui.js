@@ -17,7 +17,9 @@ import {
   priceOf,
   MALDIVES_HINTS,
   CHEST_REWARD,
-} from './data.js?v=18';
+  GEM_PACKS,
+  GEM_ITEMS,
+} from './data.js?v=19';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -542,6 +544,104 @@ const QUEST_INFO = {
   ],
 };
 
+// Задания каждой локации для карты: их можно раскрыть и прочитать до входа.
+const LOCATION_QUESTS = {
+  fountains: ['Достать монету 1980 года'],
+  amsterdam: [
+    'Найти ключ и открыть ход',
+    'Достать флюгер-русалку',
+    'Достать велосипед со дна',
+    'Достать сейф беглого банкира',
+    'Достать железную амфору',
+    'Достать ларец смотрителя',
+    'Сокровища пиратов на Мальдивах',
+  ],
+  mill: [
+    'Снять глиняную табличку',
+    'Достать маску мельника',
+    'Достать жернова',
+    'Достать колесо телеги',
+    'Достать бронзовую птицу',
+    'Достать горшочек с золотом',
+  ],
+  minsk: [
+    'Достать маятник башенных часов',
+    'Достать «Kolobike»',
+    'Достать гусеницу трактора МТЗ',
+    'Достать табличку из водопада',
+    'Достать жетоны метро',
+    'Достать осколок фасада библиотеки',
+    'Достать бронзового «лягушонка»',
+  ],
+  tsnyansk: [
+    'Найти массивный латунный ключ',
+    'Снять железную табличку со знака',
+    'Достать дисковый телефонный аппарат',
+    'Достать янтарь с советской монетой',
+    'Найти педаль «Аиста» под скамейкой',
+    'Найти сетку с бутылками',
+  ],
+  swamps: [
+    'Снять золотую подкову с ольхи',
+    'Снять табличку с ребусом',
+    'Прыгать по кочкам и есть клюкву',
+    'Унять бобра-плотника',
+    'Серебряный пояс «Ефросиня»',
+    'Ольховый браслет с бриллиантами',
+    'Сундук мельника',
+    'Ящик с плотницким инструментом',
+    'Мотоцикл «Минск»',
+  ],
+  egypt: [
+    'Снять табличку с пирамиды',
+    'Разгадать ребус: крокодил, Н и Око Гора',
+    'Найти наконечник копья фараонов',
+    'Найти бронзовый пояс с арабской надписью',
+    'Найти печать с картушем Рамсеса II',
+    'Вытащить меч-кладенец из камня',
+    'Вытащить мумию Тутмоса на берег',
+    'Разбить мумию мечом и забрать украшения',
+  ],
+  maldives: [
+    'Оттащить разбитый корабль лебёдкой',
+    'Открыть сундук под килем',
+    'Коралловый ключ «Чёрной Бороды»',
+    'Штурвал корабля',
+    'Якорь «Чёрной жемчужины»',
+    'Мотор от лодки',
+    'Сундук Барбоссы',
+    'Искусственный глаз',
+    'Пиратский кортик',
+    'Чаша для рома',
+    'Пробки от рома',
+    'Пряжка от пиратского ремня',
+  ],
+};
+
+/** Раскрывающийся список заданий локации для карты. */
+function mapQuestsHTML(locId) {
+  const titles = LOCATION_QUESTS[locId] || [];
+  if (!titles.length) return '';
+  const rows = titles
+    .map((title) => {
+      const [what, where, tool, why] = QUEST_INFO[title] || [];
+      return `<details class="map-quest">
+        <summary>${title}</summary>
+        <div class="map-quest-body">
+          <span><b>Что вытащить:</b> ${what || title}</span>
+          <span><b>Где лежит:</b> ${where || 'Смотри подсказку в игре'}</span>
+          <span><b>Чем вытащить:</b> ${tool || 'Любой магнит и верёвка'}</span>
+          <span><b>Зачем:</b> ${why || 'Находка продаётся за монеты.'}</span>
+        </div>
+      </details>`;
+    })
+    .join('');
+  return `<details class="map-quests">
+    <summary>📋 Задания локации · ${titles.length}</summary>
+    <div class="map-quests-list">${rows}</div>
+  </details>`;
+}
+
 /** Список заданий: тап по строке раскрывает «что, где, чем, зачем». */
 function questRows(tasks, locId) {
   const purpose = QUEST_PURPOSE[locId] || 'Находка продаётся за монеты.';
@@ -613,6 +713,11 @@ export class UI {
       map: document.getElementById('screen-map'),
       route: document.getElementById('route'),
       mapMoney: document.getElementById('map-money'),
+      mapGems: document.getElementById('map-gems'),
+      shopGems: document.getElementById('shop-gems'),
+      gemPacks: document.getElementById('shop-gem-packs'),
+      paidList: document.getElementById('shop-paid'),
+      godBanner: document.getElementById('shop-god'),
       mapProgress: document.getElementById('map-progress'),
       mapBoat: document.getElementById('map-boat'),
       mapDetail: document.getElementById('map-detail'),
@@ -743,6 +848,30 @@ export class UI {
       if (this.game.ownedVessels.has(id)) this.game.selectVessel(id);
       else this.game.buyVessel(id);
     });
+
+    if (this.el.gemPacks) {
+      this.el.gemPacks.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pack]');
+        if (!btn) return;
+        this.game.audio.ui();
+        this.game.buyGems(Number(btn.dataset.pack));
+      });
+    }
+    if (this.el.paidList) {
+      this.el.paidList.addEventListener('click', (e) => {
+        const buy = e.target.closest('[data-gem-buy]');
+        if (buy) {
+          this.game.audio.ui();
+          this.game.buyGemItem(buy.dataset.gemBuy);
+          return;
+        }
+        const use = e.target.closest('[data-gem-use]');
+        if (use) {
+          this.game.audio.ui();
+          this.game.useGemItem(use.dataset.gemUse);
+        }
+      });
+    }
 
     this.el.vesselCards.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-vessel-select]');
@@ -979,6 +1108,14 @@ export class UI {
     this.el.mapMoney.textContent = text;
     this.el.shopMoney.textContent = text;
     this.el.money.textContent = text;
+    this.updateGems();
+  }
+
+  /** Баланс алмазов в карте и магазине. */
+  updateGems() {
+    const gems = String(this.game.gemBalance);
+    if (this.el.mapGems) this.el.mapGems.textContent = gems;
+    if (this.el.shopGems) this.el.shopGems.textContent = gems;
   }
 
   refreshHudLocation() {
@@ -1041,9 +1178,11 @@ export class UI {
       const here = loc.id === game.locationId;
       const stat = game.locationStats[loc.id];
       const meta = !unlocked
-        ? loc.requiresBoat && !game.boat
+        ? loc.requiresBoat && !game.boat && !game.hasGemItem('all_locations') && !game.god
           ? 'нужна лодка'
-          : `${fmtCoins(priceOf(loc.id))} монет`
+          : priceOf(loc.id) > 0
+            ? `${fmtCoins(priceOf(loc.id))} монет`
+            : 'бесплатно'
         : here
           ? 'вы здесь'
           : stat && stat.best > 0
@@ -1055,7 +1194,7 @@ export class UI {
       }" type="button" data-id="${loc.id}">
         <span class="node-dot">${locIcon(loc.id)}</span>
         <span class="node-body">
-          <span class="node-name">${loc.name}</span>
+          <span class="node-name">${loc.name}${LOCATION_QUESTS[loc.id] ? ' <span class="node-quest-mark">📋 задания</span>' : ''}</span>
           <span class="node-meta">${meta}</span>
         </span>
         <span class="node-index">${String(i + 1).padStart(2, '0')}</span>
@@ -1083,12 +1222,13 @@ export class UI {
         <div><span class="dim">Лучший улов</span><b>${stat && stat.best > 0 ? `${fmtKg(stat.best)} кг` : '—'}</b></div>
         <div><span class="dim">Забросов</span><b>${stat ? stat.casts : 0}</b></div>
         <div><span class="dim">Статус</span><b>${here ? 'вы здесь' : unlocked ? 'открыто' : 'закрыто'}</b></div>
-      </div>`;
+      </div>
+      ${mapQuestsHTML(sel.id)}`;
 
     let label = 'В ПУТЬ';
     let cls = 'primary-btn';
     if (!unlocked) {
-      if (sel.requiresBoat && !game.boat) {
+      if (sel.requiresBoat && !game.boat && !game.hasGemItem('all_locations') && !game.god) {
         label = 'НУЖНА ЛОДКА';
         cls = 'primary-btn warn-btn';
       } else {
@@ -1191,8 +1331,52 @@ export class UI {
       ? 'Флот в ангаре. Судно выбирается в снаряжении, там же можно сесть за вёсла.'
       : 'Снасть надевается сразу, еда съедается сразу. Эффект еды открывается после первой покупки.';
 
+    this.refreshPaid();
     this.updateMoney(game.coins);
     this.updateHealth();
+  }
+
+  /** Алмазы, пакеты Stars и товары «Платного скарба». */
+  refreshPaid() {
+    const game = this.game;
+    this.updateGems();
+    if (this.el.godBanner) this.el.godBanner.classList.toggle('hidden', !game.god);
+    if (this.el.gemPacks) {
+      this.el.gemPacks.innerHTML = GEM_PACKS.map(
+        (n) => `<button class="gem-pack" data-pack="${n}" type="button"><b>${n} 💎</b><span>${n} ⭐</span></button>`
+      ).join('');
+    }
+    if (this.el.paidList) {
+      this.el.paidList.innerHTML = GEM_ITEMS.map((it) => {
+        const owned = it.permanent && game.hasGemItem(it.id);
+        const charges = it.charge ? game.gemCharge(it.id) : 0;
+        const afford = game.god || game.gemBalance >= it.price;
+        let action = '';
+        if (owned) {
+          action = '<button class="paid-buy owned" type="button" disabled>ЕСТЬ</button>';
+        } else if (it.charge) {
+          action = `<div class="paid-actions">
+            <button class="paid-buy ${afford ? '' : 'poor'}" data-gem-buy="${it.id}" type="button">КУПИТЬ · ${it.price} 💎</button>
+            ${
+              charges > 0
+                ? `<button class="paid-use" data-gem-use="${it.id}" type="button">ИСПОЛЬЗОВАТЬ · ${charges} шт.</button>`
+                : ''
+            }
+          </div>`;
+        } else {
+          action = `<button class="paid-buy ${afford ? '' : 'poor'}" data-gem-buy="${it.id}" type="button">${it.price} 💎</button>`;
+        }
+        return `<div class="paid-card ${owned ? 'owned' : ''} ${afford || owned ? '' : 'poor'}">
+          <span class="paid-icon">${it.icon}</span>
+          <div class="paid-text">
+            <b>${it.name}</b>
+            <span class="paid-effect">${it.effect}</span>
+            <span class="paid-desc">${it.desc}</span>
+          </div>
+          ${action}
+        </div>`;
+      }).join('');
+    }
   }
 
   // --- карта с загадкой ---------------------------------------------------

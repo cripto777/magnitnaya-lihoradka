@@ -14,6 +14,9 @@ import {
   GEAR_ITEMS,
   MAGNETS,
   ROPES,
+  LOCATIONS,
+  GEM_ITEMS,
+  gemItemDef,
   WORLD,
   START,
   foodDef,
@@ -29,13 +32,23 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=18';
-import { AudioKit } from './audio.js?v=18';
-import { PlayerController } from './player.js?v=18';
-import { River } from './river.js?v=18';
-import { Renderer } from './render.js?v=18';
-import { UI } from './ui.js?v=18';
-import { SAVE_KEY, scheduleSave, flushNow, resetServerSave } from './net.js?v=18';
+} from './data.js?v=19';
+import { AudioKit } from './audio.js?v=19';
+import { PlayerController } from './player.js?v=19';
+import { River } from './river.js?v=19';
+import { Renderer } from './render.js?v=19';
+import { UI } from './ui.js?v=19';
+import {
+  SAVE_KEY,
+  scheduleSave,
+  flushNow,
+  resetServerSave,
+  getWallet,
+  isOnline,
+  buyGemPack,
+  buyGemItem as netBuyGemItem,
+  useGemItem as netUseGemItem,
+} from './net.js?v=19';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -57,6 +70,15 @@ export class Game {
     this.casts = 0;
     this.bestHaul = 0;
     this.health = START.health;
+
+    // Алмазы (💎) и «Платный скарб». Главные данные — на сервере (net.js).
+    this.gems = 0;
+    this.gemOwned = new Set();
+    this.gemCharges = {};
+    this.god = false;
+    this.doubleReady = false;
+    this.airT = 0;
+    this.godToastShown = false;
 
     // Прогрессия: что куплено, что открыто, где игрок сейчас.
     this.ownedMagnets = new Set(START.ownedMagnets);
@@ -301,6 +323,7 @@ export class Game {
           this.loadout.ropeId = data.gear.ropeId || this.loadout.ropeId;
         }
         if (data.stats && typeof data.stats === 'object') this.locationStats = data.stats;
+        this.doubleReady = !!data.doubleReady;
       } else {
         // Миграция старого сохранения: там были просто деньги и любая снасть.
         const oldRaw = localStorage.getItem(OLD_SAVE_KEY);
@@ -336,8 +359,261 @@ export class Game {
     this.unlocked.add(START.location);
     if (!this.unlocked.has(this.locationId)) this.locationId = START.location;
     if (!this.unlocked.has(this.selectedId)) this.selectedId = this.locationId;
-    if (this.location.requiresBoat && !this.boat) this.locationId = START.location;
+    if (this.location.requiresBoat && !this.boat && !this.canEnterLocation(this.location)) {
+      this.locationId = START.location;
+    }
     this.health = clamp(this.health, 0, this.maxHealth);
+  }
+
+  // =========================================================================
+  //  Алмазы, «Платный скарб» и режим «бог»
+  // =========================================================================
+
+  /** Есть ли постоянный платный товар (или включён режим «бог»). */
+  hasGemItem(id) {
+    return this.god || this.gemOwned.has(id);
+  }
+
+  /** Надбавка к шансу редкой находки от кепки «Profeshional». */
+  get luckBoost() {
+    return this.hasGemItem('cap_professional') ? 0.1 : 0;
+  }
+
+  /** Сколько алмазов показывать в магазине. */
+  get gemBalance() {
+    return this.god ? 9999 : this.gems;
+  }
+
+  /** Сколько зарядов расходуемого товара осталось. */
+  gemCharge(id) {
+    return this.god ? Math.max(1, this.gemCharges[id] || 0) : this.gemCharges[id] || 0;
+  }
+
+  /** Можно ли войти в локацию: она открыта и не нужна лодка (или есть пропуск/бог). */
+  canEnterLocation(loc) {
+    if (!this.unlocked.has(loc.id)) return false;
+    if (!loc.requiresBoat) return true;
+    return this.boat || this.hasGemItem('all_locations') || this.god;
+  }
+
+  /** Применить кошелёк с сервера: алмазы, купленные товары, заряды, режим «бог». */
+  applyWallet(wallet) {
+    const w = wallet || getWallet();
+    if (!w) return;
+    const before = this.gemOwned;
+    this.gems = Math.max(0, Number(w.gems) || 0);
+    this.god = !!w.god;
+    this.gemOwned = new Set(Array.isArray(w.owned) ? w.owned : []);
+    this.gemCharges = w.charges && typeof w.charges === 'object' ? { ...w.charges } : {};
+
+    let changed = false;
+    if (this.gemOwned.has('tackle_set')) {
+      if (!this.ownedMagnets.has('magnet_neodym52')) {
+        this.ownedMagnets.add('magnet_neodym52');
+        this.player.setLoadout(magnetDef('magnet_neodym52'), this.player.rope);
+        changed = true;
+      }
+      if (!this.ownedRopes.has('rope_steel')) {
+        this.ownedRopes.add('rope_steel');
+        this.player.setLoadout(this.player.magnet, ropeDef('rope_steel'));
+        changed = true;
+      }
+    }
+    if (this.gemOwned.has('all_locations')) {
+      for (const loc of LOCATIONS) {
+        if (!this.unlocked.has(loc.id)) {
+          this.unlocked.add(loc.id);
+          changed = true;
+        }
+      }
+    }
+    // Еда и накидка поднимают максимум здоровья — доливаем разницу сразу.
+    if (!before.has('food_set') && this.gemOwned.has('food_set')) {
+      this.health = Math.min(this.maxHealth, this.health + 30);
+      changed = true;
+    }
+    if (!before.has('cloak_magic') && this.gemOwned.has('cloak_magic')) {
+      this.health = Math.min(this.maxHealth, this.health + 20);
+      changed = true;
+    }
+    if (this.god) this.applyGod();
+    if (changed) this.save();
+  }
+
+  /** Режим «бог»: все локации, вся снасть, много монет — для проверки игры. */
+  applyGod() {
+    if (!this.god) return;
+    for (const loc of LOCATIONS) this.unlocked.add(loc.id);
+    for (const m of MAGNETS) this.ownedMagnets.add(m.id);
+    for (const r of ROPES) this.ownedRopes.add(r.id);
+    for (const g of GEAR_ITEMS) this.ownedGear.add(g.id);
+    for (const v of VESSELS) this.ownedVessels.add(v.id);
+    if (!this.vesselId && this.ownedVessels.size) this.vesselId = [...this.ownedVessels][0];
+    this.boat = this.ownedVessels.size > 0;
+    this.coins = Math.max(this.coins, 999999);
+    this.health = this.maxHealth;
+    this.save();
+    if (this.ui) {
+      this.ui.updateMoney(this.coins);
+      this.ui.updateHealth();
+      this.ui.refreshMap();
+      if (!this.godToastShown) {
+        this.godToastShown = true;
+        this.ui.toast('👑 Режим БОГ: все локации и снасть открыты, 999 999 монет', 3200);
+      }
+    }
+  }
+
+  /** Пополнить алмазы за Telegram Stars. */
+  async buyGems(stars) {
+    if (this.god) {
+      this.ui.toast('👑 В режиме БОГ алмазы бесплатны — покупай скарб', 2000);
+      return;
+    }
+    if (!isOnline()) {
+      this.ui.toast('Алмазы покупаются только внутри Telegram', 2400);
+      this.audio.fail();
+      return;
+    }
+    try {
+      this.ui.toast(`Открываю оплату: ${stars} ⭐ → ${stars} 💎…`, 1600);
+      const status = await buyGemPack(stars);
+      this.applyWallet(getWallet());
+      this.ui.refreshShop();
+      if (status === 'paid') {
+        this.audio.buy();
+        this.haptic('success');
+        this.ui.toast(`💎 Алмазы зачислены. Баланс: ${this.gems} 💎`, 2400);
+      } else if (status === 'cancelled' || status === 'failed') {
+        this.ui.toast('Оплата не прошла', 1800);
+      }
+    } catch (e) {
+      this.ui.toast('Не удалось создать счёт. Попробуй ещё раз', 2400);
+      this.audio.fail();
+    }
+  }
+
+  /** Купить товар из «Платного скарба» за алмазы. */
+  async buyGemItem(id) {
+    const item = gemItemDef(id);
+    if (!item) return;
+    if (item.permanent && this.hasGemItem(id)) {
+      this.ui.toast('Этот товар уже есть', 1500);
+      return;
+    }
+    if (this.god) {
+      this.applyGemPurchase(item, true);
+      this.ui.refreshShop();
+      this.ui.updateHealth();
+      this.audio.buy();
+      this.ui.toast(`👑 Выдано: ${item.name}`, 1700);
+      return;
+    }
+    if (!isOnline()) {
+      this.ui.toast('Покупки за алмазы работают только в Telegram', 2400);
+      this.audio.fail();
+      return;
+    }
+    if (this.gems < item.price) {
+      this.ui.toast(`Не хватает ${item.price - this.gems} 💎`, 1800);
+      this.audio.fail();
+      return;
+    }
+    try {
+      const wallet = await netBuyGemItem(id);
+      this.applyWallet(wallet);
+      this.applyGemPurchase(item, false);
+      this.ui.updateHealth();
+      this.ui.refreshShop();
+      this.audio.buy();
+      this.haptic('success');
+      this.ui.toast(
+        item.charge ? `Куплено: ${item.name}. Нажми «ИСПОЛЬЗОВАТЬ»` : `Куплено: ${item.name}`,
+        2200
+      );
+    } catch (e) {
+      if (e.data && e.data.wallet) this.applyWallet(e.data.wallet);
+      this.ui.refreshShop();
+      this.ui.toast(e.message === 'no gems' ? 'Не хватает алмазов' : 'Покупка не прошла', 1900);
+      this.audio.fail();
+    }
+  }
+
+  /** Выдать эффект купленного товара (после оплаты или бесплатно в режиме «бог»). */
+  applyGemPurchase(item, free) {
+    if (item.charge) {
+      if (free) this.gemCharges[item.id] = (this.gemCharges[item.id] || 0) + 1;
+      return;
+    }
+    this.gemOwned.add(item.id);
+    if (item.id === 'tackle_set') {
+      this.ownedMagnets.add('magnet_neodym52');
+      this.ownedRopes.add('rope_steel');
+      this.player.setLoadout(magnetDef('magnet_neodym52'), ropeDef('rope_steel'));
+    } else if (item.id === 'all_locations') {
+      for (const loc of LOCATIONS) this.unlocked.add(loc.id);
+    }
+    // Еда и накидка уже подняли здоровье в applyWallet; просто выравниваем по максимуму.
+    this.health = Math.min(this.health, this.maxHealth);
+    this.save();
+  }
+
+  /** Использовать расходуемый товар из «Платного скарба». */
+  async useGemItem(id) {
+    const item = gemItemDef(id);
+    if (!item || !item.charge) return;
+    if (this.gemCharge(id) <= 0) {
+      this.ui.toast('Сначала купи товар', 1700);
+      return;
+    }
+    if (id === 'water_live' && this.health >= this.maxHealth) {
+      this.ui.toast('Здоровье уже полное', 1700);
+      return;
+    }
+    if (id === 'balloon_air' && this.location.id !== 'maldives') {
+      this.ui.toast('Баллон воздуха нужен на Мальдивах', 2000);
+      return;
+    }
+    if (id === 'double_harvest' && this.doubleReady) {
+      this.ui.toast('Двойная добыча уже включена', 1700);
+      return;
+    }
+
+    try {
+      if (this.god) {
+        if (!this.gemCharges[id]) this.gemCharges[id] = 1;
+        this.gemCharges[id] -= 1;
+        if (this.gemCharges[id] <= 0) delete this.gemCharges[id];
+      } else {
+        const wallet = await netUseGemItem(id);
+        this.applyWallet(wallet);
+      }
+    } catch (e) {
+      if (e.data && e.data.wallet) this.applyWallet(e.data.wallet);
+      this.ui.refreshShop();
+      this.ui.toast('Не удалось использовать товар', 1800);
+      this.audio.fail();
+      return;
+    }
+
+    if (id === 'water_live') {
+      this.health = this.maxHealth;
+      this.ui.toast('💧 Живая вода: здоровье восстановлено', 2000);
+    } else if (id === 'balloon_air') {
+      this.heat.value = 0;
+      this.heat.warnT = 0;
+      this.heat.burnT = 0;
+      this.airT = 120;
+      this.ui.toast('🫧 Баллон воздуха: жара не растёт 2 минуты', 2200);
+    } else if (id === 'double_harvest') {
+      this.doubleReady = true;
+      this.ui.toast('💰 Двойная добыча: следующий улов даст ×2 монет', 2400);
+    }
+    this.save();
+    this.ui.updateHealth();
+    this.ui.refreshShop();
+    this.audio.buy();
+    this.haptic('success');
   }
 
   /** На телефоне звук включается только после касания: ловим первое касание
@@ -426,6 +702,7 @@ export class Game {
       },
 
       bestHaul: this.bestHaul,
+      doubleReady: this.doubleReady,
       aboard: this.aboard,
       boatT: this.boatT,
       boat: this.boat,
@@ -821,6 +1098,12 @@ export class Game {
   updateHeat(dt) {
     if (!this.isMaldives) return;
     const h = this.heat;
+    if (this.airT > 0) {
+      this.airT = Math.max(0, this.airT - dt);
+      h.value = 0;
+      this.ui.updateHeat();
+      return;
+    }
     if (this.state !== 'aim' || this.dive.active) return;
     h.value = Math.min(100, h.value + (100 / HEAT_INTERVAL) * dt);
     if (h.value >= 100) {
@@ -1165,7 +1448,12 @@ export class Game {
   }
 
   get maxHealth() {
-    return WORLD.healthMax + (this.ownedGear.has('gear_jacket') ? 20 : 0);
+    return (
+      WORLD.healthMax +
+      (this.ownedGear.has('gear_jacket') ? 20 : 0) +
+      (this.hasGemItem('food_set') ? 30 : 0) +
+      (this.hasGemItem('cloak_magic') ? 20 : 0)
+    );
   }
 
   /** Сила удержания с учётом перчаток. */
@@ -1479,6 +1767,7 @@ export class Game {
   /** Заброс отнимает силы. В резиновых сапогах здоровье не уменьшается. */
   spendHealthForCast() {
     if (this.ownedGear.has('gear_boots')) return;
+    if (this.hasGemItem('cloak_magic')) return;
     const cost = WORLD.healthPerCast;
     this.health = Math.max(0, this.health - cost);
     this.save();
@@ -1498,7 +1787,7 @@ export class Game {
     const loc = locationDef(id);
     if (this.unlocked.has(loc.id)) return true;
 
-    if (loc.requiresBoat && !this.boat) {
+    if (loc.requiresBoat && !this.boat && !this.hasGemItem('all_locations') && !this.god) {
       this.ui.toast(`Нужна лодка — купите её в магазине`, 2200);
       this.audio.fail();
       return false;
@@ -1534,7 +1823,7 @@ export class Game {
   travelTo(id) {
     const loc = locationDef(id);
     if (!this.unlocked.has(loc.id)) return;
-    if (loc.requiresBoat && !this.boat) return;
+    if (loc.requiresBoat && !this.boat && !this.hasGemItem('all_locations') && !this.god) return;
     this.locationId = loc.id;
     this.selectedId = loc.id;
     this.enterLocation();
@@ -1671,6 +1960,7 @@ export class Game {
     } else {
       this.river.resize(this.scene);
     }
+    this.river.luck = this.luckBoost;
 
     if (this.state === 'menu' || this.state === 'aim') {
       this.magnet.x = this.scene.handX;
@@ -2687,6 +2977,7 @@ export class Game {
 
   startCast() {
     this.cancelAim();
+    if (this.river) this.river.luck = this.luckBoost;
     if (this.isReading) {
       this.ui.toast(`Читаешь книгу: ещё ${Math.ceil(this.readingT)} сек.`, 2000);
       this.audio.fail();
@@ -3300,7 +3591,8 @@ export class Game {
   /** Магнит навсегда остаётся на коряге, улов теряется. */
   finishSnag() {
     const rope = this.player.rope;
-    const cost = Math.min(this.coins, this.player.magnet.repairCost);
+    const repair = this.hasGemItem('cap_professional') ? 0 : this.player.magnet.repairCost;
+    const cost = Math.min(this.coins, repair);
     this.coins = Math.max(0, this.coins - cost);
     this.save();
 
@@ -3496,6 +3788,7 @@ export class Game {
 
   /** Бобр добрался до магнита и шлёпнул по нему. */
   beaverHitMagnet() {
+    if (this.hasGemItem('repeller_beaver')) return;
     const b = this.beaver;
     const s = this.scene;
     b.slapT = 0.7;
@@ -3562,6 +3855,7 @@ export class Game {
     m.biteT = Math.max(0, m.biteT - dt);
     const haul = this.river ? this.river.totalWeight() : 0;
     const canAttack =
+      !this.hasGemItem('repeller_moray') &&
       (this.state === 'bottom' || this.state === 'retrieving') && haul > 0 && m.biteT <= 0;
 
     if (m.mode === 'swim') {
@@ -3830,7 +4124,7 @@ export class Game {
     }
     m.x = clamp(m.x, s.shoreX + 22, s.worldW - 24);
     m.y = clamp(m.y, s.waterY + 40, s.bedY - 18);
-    if (Math.hypot(d.x - m.x, d.y - m.y) < 34 && m.biteT <= 0) {
+    if (!this.hasGemItem('repeller_moray') && Math.hypot(d.x - m.x, d.y - m.y) < 34 && m.biteT <= 0) {
       m.biteT = 4.2;
       this.health = Math.max(0, this.health - WORLD.morayDamage);
       this.ui.updateHealth();
@@ -4351,6 +4645,11 @@ export class Game {
       notes.push('Утка уселась на магнит — улов сорвался и ушёл обратно на дно.');
     }
 
+    if (this.doubleReady) {
+      price *= 2;
+      this.doubleReady = false;
+      notes.push('Двойная добыча: монеты удвоены!');
+    }
     const note = notes.join(' ');
 
     this.coins += price;
@@ -4590,7 +4889,8 @@ export class Game {
   snap() {
     const rope = this.player.rope;
     const weight = this.haul.reduce((s, it) => s + it.def.weight, 0);
-    const cost = Math.min(this.coins, this.player.magnet.repairCost);
+    const repair = this.hasGemItem('cap_professional') ? 0 : this.player.magnet.repairCost;
+    const cost = Math.min(this.coins, repair);
 
     this.coins = Math.max(0, this.coins - cost);
     this.save();

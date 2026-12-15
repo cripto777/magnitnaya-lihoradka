@@ -7,8 +7,12 @@ import { createServer } from "node:http";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  apiBuyItem,
+  apiInvoice,
   apiSave,
   apiSession,
+  apiUseItem,
+  apiWallet,
   handleUpdate,
   initTelegram,
   isTelegramReady,
@@ -123,13 +127,21 @@ async function handlePost(request, response, pathname) {
     return;
   }
 
-  if (pathname === "/api/session" || pathname === "/api/save") {
+  const apiRoutes = {
+    "/api/session": apiSession,
+    "/api/save": apiSave,
+    "/api/wallet": apiWallet,
+    "/api/invoice": apiInvoice,
+    "/api/buy": apiBuyItem,
+    "/api/use": apiUseItem,
+  };
+  if (apiRoutes[pathname]) {
     const body = await readJson(request);
     if (!body) {
       sendJson(response, 400, { ok: false, error: "bad json" });
       return;
     }
-    const result = pathname === "/api/session" ? await apiSession(body) : await apiSave(body);
+    const result = await apiRoutes[pathname](body);
     sendJson(response, result.status, result.body);
     return;
   }

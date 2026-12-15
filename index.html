@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=18" />
+    <link rel="stylesheet" href="styles.css?v=19" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -122,12 +122,13 @@
               <div class="wallet">
                 <span class="wallet-label">Кошелёк</span>
                 <span class="wallet-value"><span class="coin"></span><b id="map-money">0</b></span>
+                <span class="wallet-gems">💎 <b id="map-gems">0</b></span>
               </div>
             </div>
             <button id="btn-reset" class="reset-btn" type="button">Начать сначала</button>
             <p class="lead">
-              Семь мест, одна снасть и очень много металла на дне. Открывай локации и докупай
-              снаряжение.
+              Восемь мест, одна снасть и очень много металла на дне. Открывай локации, выполняй
+              задания и докупай снаряжение.
             </p>
           </header>
 
@@ -156,8 +157,13 @@
               <p class="overline">Снабжение</p>
               <h2>МАГАЗИН</h2>
             </div>
-            <div class="wallet small">
-              <span class="coin"></span><b id="shop-money">0</b>
+            <div class="wallet-pair">
+              <div class="wallet small">
+                <span class="coin"></span><b id="shop-money">0</b>
+              </div>
+              <div class="wallet small gems">
+                <span>💎</span><b id="shop-gems">0</b>
+              </div>
             </div>
           </header>
 
@@ -190,6 +196,14 @@
           <div class="pick-group">
             <div class="pick-head"><h3>Транспорт</h3><span class="dim">дальше и глубже</span></div>
             <div class="vessel-list" id="shop-vessels"></div>
+          </div>
+
+          <div class="pick-group paid-group" id="paid-group">
+            <div class="pick-head"><h3>💎 Алмазы и «Платный скарб»</h3><span class="dim">1 ⭐ = 1 💎</span></div>
+            <p class="paid-note">Пополни алмазы за Telegram Stars. Алмазы и покупки хранятся на сервере и не сгорают.</p>
+            <div class="god-banner hidden" id="shop-god">👑 Режим БОГ: всё выдаётся бесплатно для проверки</div>
+            <div class="gem-packs" id="shop-gem-packs"></div>
+            <div class="paid-list" id="shop-paid"></div>
           </div>
 
           <div class="panel-cta">
@@ -928,6 +942,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=18"></script>
+    <script type="module" src="src/main.js?v=19"></script>
   </body>
 </html>

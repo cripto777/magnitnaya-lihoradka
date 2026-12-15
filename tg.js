@@ -14,6 +14,30 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
 const DATA_DIR = process.env.DATA_DIR || join(process.cwd(), "data");
 const API_BASE = process.env.TELEGRAM_API_BASE || "https://api.telegram.org";
 const PLAYERS_FILE = join(DATA_DIR, "players.json");
+// Telegram ID владельцев для режима «бог»: список через запятую в ADMIN_IDS.
+const ADMIN_IDS = (process.env.ADMIN_IDS || "")
+  .split(/[,\s]+/)
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+// Пакеты алмазов за Telegram Stars: 1 ⭐ = 1 💎.
+const GEM_PACKS = [1, 10, 50, 100, 250, 500];
+
+// «Платный скарб»: цены в алмазах. Сервер — главный: он списывает алмазы.
+// kind: 'permanent' — покупается один раз навсегда;
+//       'charge' — можно покупать много раз, число лежит в charges[item].
+export const GEM_ITEMS = {
+  cap_professional: { price: 1, kind: "permanent" },
+  water_live: { price: 10, kind: "charge" },
+  balloon_air: { price: 10, kind: "charge" },
+  cloak_magic: { price: 50, kind: "permanent" },
+  repeller_moray: { price: 50, kind: "permanent" },
+  repeller_beaver: { price: 100, kind: "permanent" },
+  food_set: { price: 100, kind: "permanent" },
+  tackle_set: { price: 200, kind: "permanent" },
+  double_harvest: { price: 250, kind: "charge" },
+  all_locations: { price: 1000, kind: "permanent" },
+};
 
 // Мини-приложение может прислать сохранение; больше 64 КБ не принимаем.
 const MAX_SAVE_BYTES = 64 * 1024;
@@ -110,6 +134,18 @@ export function verifyInitData(initData) {
 
 // --- Игроки -----------------------------------------------------------------
 
+function fixPlayer(player) {
+  if (!player || typeof player !== "object") return player;
+  if (typeof player.gems !== "number" || !Number.isFinite(player.gems)) player.gems = 0;
+  player.gems = Math.max(0, Math.floor(player.gems));
+  if (!Array.isArray(player.owned)) player.owned = [];
+  if (!player.charges || typeof player.charges !== "object" || Array.isArray(player.charges)) player.charges = {};
+  if (!Array.isArray(player.payments)) player.payments = [];
+  if (!Array.isArray(player.stars)) player.stars = [];
+  if (!player.days || typeof player.days !== "object") player.days = {};
+  return player;
+}
+
 function getPlayer(user) {
   const id = String(user.id);
   let player = players[id];
@@ -124,12 +160,26 @@ function getPlayer(user) {
       days: {},
       save: null,
       stars: [],
+      gems: 0,
+      owned: [],
+      charges: {},
+      payments: [],
     };
     players[id] = player;
   }
+  fixPlayer(player);
   if (user.first_name) player.firstName = user.first_name;
   if (user.username) player.username = user.username;
   return player;
+}
+
+function walletOf(player) {
+  return {
+    gems: player.gems || 0,
+    owned: Array.isArray(player.owned) ? player.owned : [],
+    charges: player.charges || {},
+    god: ADMIN_IDS.includes(String(player.id)),
+  };
 }
 
 function isValidSave(save) {
@@ -188,8 +238,87 @@ export async function apiSession(body) {
       stats: publicStats(),
       save: player.save || null,
       again: !migrated && player.visits > 1,
+      wallet: walletOf(player),
     },
   };
+}
+
+/** POST /api/wallet: текущие алмазы, покупки и заряды игрока. */
+export async function apiWallet(body) {
+  const user = verifyInitData(body && body.initData);
+  if (!user) return { status: 401, body: { ok: false, error: "bad initData" } };
+  const player = getPlayer(user);
+  return { status: 200, body: { ok: true, wallet: walletOf(player) } };
+}
+
+/** POST /api/invoice: счёт Telegram Stars на пакет алмазов. */
+export async function apiInvoice(body) {
+  const user = verifyInitData(body && body.initData);
+  if (!user) return { status: 401, body: { ok: false, error: "bad initData" } };
+  const stars = Number(body && body.stars);
+  if (!GEM_PACKS.includes(stars)) return { status: 400, body: { ok: false, error: "bad pack" } };
+  if (!TOKEN) return { status: 503, body: { ok: false, error: "bot is off" } };
+
+  const nonce = Math.random().toString(36).slice(2, 10);
+  const payload = `gems:${stars}:${user.id}:${nonce}`;
+  try {
+    const url = await tgApi("createInvoiceLink", {
+      title: `💎 ${stars} алмазов`,
+      description: `Пополнение баланса игры «Магнитная лихорадка»: ${stars} алмазов. 1 ⭐ = 1 💎. Алмазы не сгорают.`,
+      payload,
+      currency: "XTR",
+      prices: [{ label: `${stars} алмазов`, amount: stars }],
+    });
+    return { status: 200, body: { ok: true, url } };
+  } catch (error) {
+    console.error("createInvoiceLink:", error.message);
+    return { status: 502, body: { ok: false, error: "invoice failed" } };
+  }
+}
+
+/** POST /api/buy: покупка товара из «Платного скарба» за алмазы. */
+export async function apiBuyItem(body) {
+  const user = verifyInitData(body && body.initData);
+  if (!user) return { status: 401, body: { ok: false, error: "bad initData" } };
+  const itemId = String((body && body.item) || "");
+  const item = GEM_ITEMS[itemId];
+  if (!item) return { status: 400, body: { ok: false, error: "bad item" } };
+
+  const player = getPlayer(user);
+  if (item.kind === "permanent" && player.owned.includes(itemId)) {
+    return { status: 409, body: { ok: false, error: "already", wallet: walletOf(player) } };
+  }
+  if (player.gems < item.price) {
+    return { status: 402, body: { ok: false, error: "no gems", wallet: walletOf(player) } };
+  }
+
+  player.gems -= item.price;
+  if (item.kind === "permanent") player.owned.push(itemId);
+  else player.charges[itemId] = (player.charges[itemId] || 0) + 1;
+  player.purchases = player.purchases || [];
+  player.purchases.push({ item: itemId, price: item.price, at: new Date().toISOString() });
+  if (player.purchases.length > 300) player.purchases.splice(0, player.purchases.length - 300);
+  player.lastSeen = new Date().toISOString();
+  await flushPlayers();
+  return { status: 200, body: { ok: true, wallet: walletOf(player) } };
+}
+
+/** POST /api/use: потратить один заряд расходуемого товара. */
+export async function apiUseItem(body) {
+  const user = verifyInitData(body && body.initData);
+  if (!user) return { status: 401, body: { ok: false, error: "bad initData" } };
+  const itemId = String((body && body.item) || "");
+  const item = GEM_ITEMS[itemId];
+  if (!item || item.kind !== "charge") return { status: 400, body: { ok: false, error: "bad item" } };
+
+  const player = getPlayer(user);
+  if (!(player.charges[itemId] > 0)) {
+    return { status: 409, body: { ok: false, error: "no charge", wallet: walletOf(player) } };
+  }
+  player.charges[itemId] -= 1;
+  if (player.charges[itemId] <= 0) delete player.charges[itemId];
+  scheduleFlush();
+  return { status: 200, body: { ok: true, wallet: walletOf(player) } };
 }
 
 /** POST /api/save: сохранить прогресс игрока. */
@@ -256,6 +385,53 @@ async function replyWelcome(chatId, isPrivate) {
   await tgApi("sendMessage", { chat_id: chatId, text, ...(markup ? { reply_markup: markup } : {}) });
 }
 
+// --- Оплата Stars -----------------------------------------------------------
+
+/** Зачисление алмазов после successful_payment. Повтор того же платежа не начисляет дважды. */
+async function creditStarsPayment(payment, payer) {
+  if (!payment) return;
+  const chargeId = String(payment.telegram_payment_charge_id || "");
+  const payload = String(payment.invoice_payload || "");
+  const match = /^gems:(\d+):(\d+):[a-z0-9]+$/.exec(payload);
+  if (!match) {
+    console.log("successful_payment: unknown payload", payload);
+    return;
+  }
+  const stars = Number(match[1]);
+  const userId = match[2];
+  if (!GEM_PACKS.includes(stars) || payment.currency !== "XTR" || payment.total_amount !== stars) {
+    console.log("successful_payment: amount mismatch", payload, payment.currency, payment.total_amount);
+    return;
+  }
+  if (payer && String(payer.id) !== userId) {
+    console.log("successful_payment: payer mismatch", payer.id, userId);
+    return;
+  }
+
+  const user = {
+    id: userId,
+    first_name: (payer && payer.first_name) || "",
+    username: (payer && payer.username) || "",
+  };
+  const player = getPlayer(user);
+  if (!chargeId || player.payments.some((p) => p.chargeId === chargeId)) {
+    console.log("successful_payment: duplicate", chargeId || "no charge id");
+    return;
+  }
+
+  player.gems += stars;
+  player.stars.push({ stars, chargeId, at: new Date().toISOString() });
+  player.payments.push({ chargeId, stars, gems: stars, at: new Date().toISOString() });
+  if (player.payments.length > 500) player.payments.splice(0, player.payments.length - 500);
+  await flushPlayers();
+  console.log(`successful_payment: +${stars} gems to player ${userId} (charge ${chargeId})`);
+
+  await tgApi("sendMessage", {
+    chat_id: userId,
+    text: `💎 +${stars} алмазов зачислено. Баланс: ${player.gems} 💎.`,
+  }).catch((error) => console.error("sendMessage after payment:", error.message));
+}
+
 /** Обработка одного обновления (update) от Telegram. */
 export async function handleUpdate(update) {
   if (!update) return;
@@ -270,13 +446,17 @@ export async function handleUpdate(update) {
   }
 
   if (update.successful_payment) {
-    const payment = update.successful_payment;
-    console.log("successful_payment:", payment.telegram_payment_charge_id, payment.invoice_payload);
+    await creditStarsPayment(update.successful_payment, update.from);
     return;
   }
 
   const message = update.message;
   if (!message) return;
+
+  if (message.successful_payment) {
+    await creditStarsPayment(message.successful_payment, message.from);
+    return;
+  }
 
   const text = typeof message.text === "string" ? message.text.trim() : "";
   const chatId = message.chat && message.chat.id;
@@ -379,7 +559,8 @@ export function statsPage() {
   const playerRows = recent
     .map((p) => {
       const name = escapeHtml(p.firstName || "без имени") + (p.username ? ` <span class="muted">@${escapeHtml(p.username)}</span>` : "");
-      return `<tr><td>${name}</td><td>${p.visits || 0}</td><td>${dayCount(p, today)}</td><td>${(p.stars || []).length}</td><td>${formatTime(p.lastSeen)}</td></tr>`;
+      const isAdmin = ADMIN_IDS.includes(String(p.id));
+      return `<tr><td>${name}<br><span class="muted">ID ${escapeHtml(p.id)}</span>${isAdmin ? ' <b>· БОГ</b>' : ''}</td><td>${p.visits || 0}</td><td>${dayCount(p, today)}</td><td>${(p.stars || []).length}</td><td>${p.gems || 0}</td><td>${formatTime(p.lastSeen)}</td></tr>`;
     })
     .join("");
 
@@ -430,9 +611,10 @@ export function statsPage() {
   </table>
 
   <h2>Последние 30 игроков</h2>
+  <p class="sub">Режим «бог»: добавьте свой ID в переменную ADMIN_IDS на хостинге (через запятую) и пересоберите сервер.</p>
   <table>
-    <tr><th>Игрок</th><th>Заходов</th><th>Сегодня</th><th>Покупок за ⭐</th><th>Последний вход</th></tr>
-    ${playerRows || '<tr><td colspan="5" class="empty">Пока никто не заходил.</td></tr>'}
+    <tr><th>Игрок</th><th>Заходов</th><th>Сегодня</th><th>Покупок за ⭐</th><th>💎</th><th>Последний вход</th></tr>
+    ${playerRows || '<tr><td colspan="6" class="empty">Пока никто не заходил.</td></tr>'}
   </table>
 
   <p class="sub" style="margin-top:20px">Страница закрыта ключом из адреса. Не пересылайте ссылку другим.</p>
