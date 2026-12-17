@@ -629,6 +629,11 @@ export const FINDS = [
   { id: 'treasure_swamps', name: 'Янтарный идол', weight: 4, price: 2400, size: 38, shape: 'vase', color: '#c88a3a', spawn: 0, treasure: true },
   { id: 'treasure_maldives', name: 'Жемчужина лагуны', weight: 0.2, price: 5200, size: 26, shape: 'ring', color: '#f4f0e4', spawn: 0, treasure: true },
 
+  // --- Пляж Занзибара -------------------------------------------------------
+  { id: 'item_zanz_sapphire', name: 'Сапфир султана', weight: 0.1, price: 1200, size: 24, shape: 'ring', color: '#4a8fe8', spawn: 6 },
+  { id: 'item_zanz_amber', name: 'Старинный янтарь', weight: 0.2, price: 750, size: 26, shape: 'amber', color: '#e0a03a', spawn: 5 },
+  { id: 'treasure_zanzibar', name: 'Ларец торговца пряностями', weight: 1.6, price: 4200, size: 42, shape: 'chest', color: '#7a4a24', spawn: 0, treasure: true },
+
   // --- золотой ключ и задания Амстердама ------------------------------------
   { id: 'item_gold_key', name: 'Золотой ключ', weight: 0.3, price: 0, size: 28, shape: 'keys', color: '#ffd257', spawn: 0, quest: true, questLabel: 'ключ' },
   { id: 'item_bronze_mermaid', name: 'Бронзовый флюгер-русалка', weight: 9.5, price: 0, size: 46, shape: 'mermaid', color: '#c49a4a', spawn: 0, quest: true, questLabel: 'задание' },
@@ -1044,6 +1049,36 @@ export const LOCATIONS = [
       heat: true,
     },
   },
+  {
+    id: 'zanzibar',
+    name: 'Пляж Занзибара',
+    short: 'Занзибар',
+    tagline: 'Прилив, пираты, морские звери и шторм',
+    desc: 'Пляжный раунд на 5 минут на длинном мосту. С каждой секундой прилив поднимается выше, течение становится сильнее и сносит магнит в сторону. На мост выбегают крабы — успей нажать на краба, иначе улов сорвётся в воду. Три ценных находки подряд без промахов раскаляют магнит: 15 секунд он тянет металл в большом радиусе и вытаскивает груз мгновенно. К берегу подходят пиратские лодки: попади магнитом и взорви лодку ради лута, иначе пираты высадятся на мост и ограбят тебя на 1000 монет. В воде водятся скат, акула, кит, осьминог и дельфин — по каждому можно попасть магнитом, а от осьминога можно уйти по мосту влево или уплыть на судне: на суше и на судне он не хватает. В последнюю минуту начинается шторм: молнии бьют в воду, и если подвести магнит под удар — он заряжается, даёт монеты и «Лихорадку».',
+    requiresBoat: false,
+    treasure: 'treasure_zanzibar',
+    treasureCount: 2,
+    climates: ['clear'],
+    loot: ['item_coin', 'item_piastre', 'item_watch', 'item_gold_chain', 'item_ingot', 'item_ring', 'item_bangle', 'item_compass', 'item_zanz_sapphire', 'item_zanz_amber'],
+    theme: {
+      sky: ['#0e3d68', '#2a7fa8', '#8bd4d0', '#ffe0a8'],
+      sun: { x: 0.76, y: 0.3, r: 30, color: '#fff6d8', glow: 'rgba(255,220,150,0.45)' },
+      stars: 0,
+      water: ['#35c8c0', '#14909e', '#074e66'],
+      wave: 'rgba(240,255,250,0.75)',
+      haze: ['rgba(200,245,240,0.08)', 'rgba(20,130,140,0.1)', 'rgba(3,45,60,0.25)'],
+      bed: ['#f2dfb4', '#c8ae7c'],
+      bank: ['#f6e4b8', '#d8be88', '#9c8058'],
+      grass: '#6aa85a',
+      reed: '#8fbe6a',
+      far: '#5fa8b0',
+      mid: '#3d8894',
+      accent: '#ffe08a',
+      props: ['palms'],
+      weather: 'sparkle',
+      fog: 0.03,
+    },
+  },
 ];
 
 // ============================================================================
@@ -1109,6 +1144,8 @@ export const CATALOG = {
   egypt: { kind: 'location', price: 30000, currency: 'coins', permanent: true },
   swamps: { kind: 'location', price: 40000, currency: 'coins', permanent: true },
   maldives: { kind: 'location', price: 50000, currency: 'coins', permanent: true },
+  // Занзибар пока бесплатный: цену поставим после проверки механик.
+  zanzibar: { kind: 'location', price: 0, currency: 'coins', permanent: true },
 };
 
 // ============================================================================
@@ -1435,6 +1472,6 @@ export const START = {
       anchor: false,
     },
   },
-  unlocked: ['fountains'],
+  unlocked: ['fountains', 'zanzibar'],
   location: 'fountains',
 };

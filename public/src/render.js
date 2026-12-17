@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=21';
+import { WORLD } from './data.js?v=28';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -3318,6 +3318,7 @@ export class Renderer {
     }
 
     if (game.location.id === 'maldives') this.drawMaldives(ctx, game, scene, t, theme);
+    if (game.location.id === 'zanzibar') this.drawZanzibar(ctx, game, scene, t, theme);
 
     if (game.hasBeaver) this.drawBurrow(ctx, game, scene, t, theme);
     if (game.swimmers && game.swimmers.length) this.drawSwimmers(ctx, game, scene, t);
@@ -4578,6 +4579,1477 @@ export class Renderer {
     }
   }
 
+  /** Пляж Занзибара: пирс, крабы, пиратские лодки и взрывы. */
+  drawZanzibar(ctx, game, scene, t, theme) {
+    const z = game.zanzibar;
+    if (!z) return;
+    const wl = scene.waterY;
+    const baseY = z.baseWaterY != null ? z.baseWaterY : wl;
+
+    // Длинный деревянный мост: идёт по песку от левого края и уходит пирсом в море.
+    // Прилив поднимается — вода затапливает часть моста над водой.
+    const sub = clamp(z.tide || 0, 0, 1);
+    const bx0 = 6;
+    const bx1 = scene.shoreX + 330;
+    const deckY = scene.bankY;
+    ctx.save();
+    // тень под настилом
+    ctx.fillStyle = 'rgba(40, 24, 8, 0.2)';
+    ctx.fillRect(bx0, deckY + 12, bx1 - bx0, 7);
+    // сваи: на песке короче, над водой длиннее
+    for (let x = bx0 + 18; x < bx1; x += 46) {
+      const overWater = x > scene.shoreX;
+      const postH = overWater ? 48 : 30;
+      const post = ctx.createLinearGradient(x - 4, 0, x + 4, 0);
+      post.addColorStop(0, '#4a3016');
+      post.addColorStop(0.5, overWater ? '#7a5630' : '#6a4a26');
+      post.addColorStop(1, '#35220f');
+      ctx.fillStyle = post;
+      ctx.fillRect(x - 3.5, deckY + 4, 7, postH);
+      ctx.fillStyle = 'rgba(255, 220, 160, 0.16)';
+      ctx.fillRect(x - 3.5, deckY + 4, 2, postH);
+    }
+    // настил из досок
+    for (let x = bx0; x < bx1; x += 20) {
+      const shade = Math.floor(x / 20);
+      const pg = ctx.createLinearGradient(0, deckY - 3, 0, deckY + 11);
+      pg.addColorStop(0, shade % 2 ? '#d3a468' : '#c0945a');
+      pg.addColorStop(0.55, shade % 2 ? '#a67a48' : '#986e3f');
+      pg.addColorStop(1, shade % 2 ? '#7a5630' : '#6c4b29');
+      ctx.fillStyle = pg;
+      ctx.fillRect(x, deckY - 3, 18, 13);
+      ctx.fillStyle = 'rgba(40, 22, 8, 0.35)';
+      ctx.fillRect(x + 18, deckY - 3, 2, 13);
+      // гвоздики
+      ctx.fillStyle = 'rgba(50, 30, 12, 0.55)';
+      ctx.fillRect(x + 3, deckY + 1, 1.6, 1.6);
+      ctx.fillRect(x + 13, deckY + 1, 1.6, 1.6);
+    }
+    // блик по верхнему краю настила
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.42)';
+    ctx.fillRect(bx0, deckY - 3, bx1 - bx0, 1.6);
+    // перила сзади: столбики и провисшие канаты
+    ctx.strokeStyle = 'rgba(70, 44, 20, 0.92)';
+    ctx.lineWidth = 3;
+    for (let x = bx0 + 26; x < bx1; x += 62) {
+      ctx.beginPath();
+      ctx.moveTo(x, deckY - 2);
+      ctx.lineTo(x, deckY - 26);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(128, 88, 44, 0.95)';
+    ctx.lineWidth = 2.4;
+    for (let x = bx0 + 26; x < bx1 - 62; x += 62) {
+      ctx.beginPath();
+      ctx.moveTo(x, deckY - 24);
+      ctx.quadraticCurveTo(x + 31, deckY - 15, x + 62, deckY - 24);
+      ctx.stroke();
+    }
+    // фонарики на мосту
+    for (const lx of [bx0 + 44, scene.shoreX - 128, scene.shoreX + 6, scene.shoreX + 150, scene.shoreX + 262]) {
+      if (lx < bx0 + 20 || lx > bx1 - 24) continue;
+      const glow = ctx.createRadialGradient(lx, deckY - 42, 2, lx, deckY - 42, 46);
+      glow.addColorStop(0, 'rgba(255, 214, 120, 0.5)');
+      glow.addColorStop(1, 'rgba(255, 190, 90, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, deckY - 42, 46, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(lx - 2, deckY - 44, 4, 20);
+      ctx.fillStyle = '#ffdf9a';
+      roundRect(ctx, lx - 5, deckY - 56, 10, 13, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 70, 20, 0.75)';
+      ctx.fillRect(lx - 6, deckY - 48, 12, 1.6);
+      ctx.fillStyle = '#3a2a18';
+      ctx.beginPath();
+      ctx.moveTo(lx - 7, deckY - 56);
+      ctx.lineTo(lx, deckY - 62);
+      ctx.lineTo(lx + 7, deckY - 56);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // вода поверх затопленной части моста над морем
+    if (sub > 0.02) {
+      const wx0 = scene.shoreX - 6;
+      ctx.fillStyle = `rgba(24, 160, 170, ${0.28 + sub * 0.42})`;
+      ctx.beginPath();
+      ctx.moveTo(wx0, deckY - 3);
+      ctx.lineTo(bx1, deckY - 3);
+      ctx.lineTo(bx1, deckY + 12 + sub * 22);
+      ctx.lineTo(wx0, deckY + 12 + sub * 22);
+      ctx.closePath();
+      ctx.fill();
+      // пенный гребешок у кромки
+      ctx.strokeStyle = 'rgba(235, 255, 250, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let x = wx0; x <= bx1; x += 12) {
+        const yy = deckY - 4 + Math.sin(t * 2.2 + x * 0.06) * 1.6;
+        if (x === wx0) ctx.moveTo(x, yy);
+        else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Большой сундук мертвеца на дне.
+    this.drawZanzibarChest(ctx, game, scene, t);
+
+    // --- морские встречи Занзибара ---
+    const enc = z.enc;
+    if (enc) {
+      if (enc.kind === 'ray') {
+        const ry = wl + 58;
+        const flap = Math.sin(t * 5 + enc.x * 0.01);
+        ctx.save();
+        ctx.translate(enc.x, ry);
+        ctx.scale(enc.dir, 1);
+        ctx.strokeStyle = '#3d5b78';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-16, 0);
+        ctx.quadraticCurveTo(-40, Math.sin(t * 6) * 6, -62, Math.sin(t * 6) * 10);
+        ctx.stroke();
+        ctx.fillStyle = '#557a9e';
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.quadraticCurveTo(0, -16 - flap * 6, 20, 0);
+        ctx.quadraticCurveTo(0, 10 + flap * 2, -14, 0);
+        ctx.fill();
+        ctx.fillStyle = '#3f6284';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 22, 8, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(210, 238, 255, 0.5)';
+        ctx.beginPath();
+        ctx.ellipse(2, 3, 14, 3, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(14, -2, 2.4, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#14212e';
+        ctx.beginPath();
+        ctx.arc(14.6, -2, 1.2, 0, TAU);
+        ctx.fill();
+        if (enc.zapped || enc.fleeing) {
+          for (let i = 0; i < 4; i++) {
+            const a = t * 9 + i * 1.6;
+            ctx.strokeStyle = 'rgba(150, 235, 255, 0.85)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 26, Math.sin(a) * 12);
+            ctx.lineTo(Math.cos(a) * 38, Math.sin(a) * 18);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        if (!enc.fleeing) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+          ctx.save();
+          ctx.strokeStyle = `rgba(140, 230, 255, ${0.35 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(enc.x, ry, 42 + pulse * 6, 0, TAU);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(8, 26, 40, 0.74)';
+          roundRect(ctx, enc.x - 68, ry - 68, 136, 19, 9);
+          ctx.fill();
+          ctx.fillStyle = '#bfeaff';
+          ctx.font = '800 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('СКАТ · ПОПАДИ МАГНИТОМ', enc.x, ry - 55);
+          ctx.restore();
+        }
+      } else if (enc.kind === 'shark') {
+        const sy = wl + 84;
+        const wob = Math.sin(t * 4 + enc.x * 0.02) * 2;
+        ctx.save();
+        ctx.translate(enc.x, sy + wob);
+        ctx.scale(enc.dir, 1);
+        // хвост
+        ctx.fillStyle = '#3a4654';
+        ctx.beginPath();
+        ctx.moveTo(-42, 0);
+        ctx.lineTo(-64, -16 + Math.sin(t * 8) * 4);
+        ctx.lineTo(-58, 0);
+        ctx.lineTo(-66, 16 - Math.sin(t * 8) * 4);
+        ctx.closePath();
+        ctx.fill();
+        // тело
+        const g = ctx.createLinearGradient(0, -18, 0, 16);
+        g.addColorStop(0, '#5b6b7c');
+        g.addColorStop(0.6, '#3d4c5c');
+        g.addColorStop(1, '#c9d4de');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-42, 0);
+        ctx.quadraticCurveTo(-10, -22, 42, -6);
+        ctx.quadraticCurveTo(58, 0, 42, 8);
+        ctx.quadraticCurveTo(-6, 20, -42, 0);
+        ctx.fill();
+        // спинной плавник
+        ctx.fillStyle = '#3a4654';
+        ctx.beginPath();
+        ctx.moveTo(-4, -16);
+        ctx.lineTo(8, -40);
+        ctx.lineTo(20, -12);
+        ctx.closePath();
+        ctx.fill();
+        // зубы и глаз
+        ctx.fillStyle = '#fff';
+        for (let i = 0; i < 5; i++) {
+          ctx.beginPath();
+          ctx.moveTo(26 + i * 5, 3);
+          ctx.lineTo(29 + i * 5, 9 + (enc.bit ? 5 : 0));
+          ctx.lineTo(32 + i * 5, 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#141a22';
+        ctx.beginPath();
+        ctx.arc(22, -7, 2.4, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        if (!enc.fleeing) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 120, 100, ${0.3 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(enc.x, sy, 56 + pulse * 6, 0, TAU);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(20, 10, 12, 0.74)';
+          roundRect(ctx, enc.x - 72, sy - 78, 144, 19, 9);
+          ctx.fill();
+          ctx.fillStyle = '#ffd6cc';
+          ctx.font = '800 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('АКУЛА · ПОПАДИ МАГНИТОМ', enc.x, sy - 65);
+          ctx.restore();
+        }
+      } else if (enc.kind === 'dolphin') {
+        const phase = enc.phase || 0;
+        const jump = Math.abs(Math.sin(t * 2.2 + phase));
+        const dy = wl - jump * 26;
+        const tilt = Math.cos(t * 2.2 + phase) * 0.3 * enc.dir;
+        ctx.save();
+        ctx.translate(enc.x, dy);
+        ctx.scale(enc.dir, 1);
+        ctx.rotate(tilt);
+        // тело
+        const g = ctx.createLinearGradient(0, -16, 0, 14);
+        g.addColorStop(0, '#5aa9d6');
+        g.addColorStop(1, '#bfe6f5');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-34, 2);
+        ctx.quadraticCurveTo(-16, -18, 14, -12);
+        ctx.quadraticCurveTo(34, -6, 40, 4);
+        ctx.quadraticCurveTo(28, 12, 6, 12);
+        ctx.quadraticCurveTo(-18, 12, -34, 2);
+        ctx.fill();
+        // плавник и хвост
+        ctx.fillStyle = '#4a96c2';
+        ctx.beginPath();
+        ctx.moveTo(-2, -13);
+        ctx.lineTo(2, -27);
+        ctx.lineTo(12, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-32, 2);
+        ctx.lineTo(-46, -8);
+        ctx.lineTo(-42, 4);
+        ctx.lineTo(-46, 12);
+        ctx.closePath();
+        ctx.fill();
+        // глаз и улыбка
+        ctx.fillStyle = enc.angry ? '#ff3a2a' : '#12202c';
+        ctx.beginPath();
+        ctx.arc(22, -5, 2.2, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = '#2a5a78';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (enc.angry) ctx.moveTo(30, 2), ctx.lineTo(38, 0);
+        else ctx.arc(30, 0, 6, 0.15, 1.1);
+        ctx.stroke();
+        ctx.restore();
+        // сердечки при поглаживании
+        if (enc.pats > 0 && !enc.angry) {
+          ctx.fillStyle = '#ff8fb8';
+          ctx.font = '800 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('♥'.repeat(enc.pats), enc.x, dy - 44);
+        }
+        if (!enc.leaving && !enc.angry) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+          ctx.save();
+          ctx.strokeStyle = `rgba(140, 230, 255, ${0.35 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(enc.x, dy - 4, 38 + pulse * 5, 0, TAU);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(8, 30, 46, 0.74)';
+          roundRect(ctx, enc.x - 58, dy - 66, 116, 19, 9);
+          ctx.fill();
+          ctx.fillStyle = '#c8f0ff';
+          ctx.font = '800 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`ПОГЛАДЬ: ${enc.pats}/3`, enc.x, dy - 53);
+          ctx.restore();
+        }
+      } else if (enc.kind === 'whale') {
+        const bob = Math.sin(t * 1.5) * 2;
+        const wx = enc.x;
+        const wy = wl + 8 + bob;
+        ctx.save();
+        // фонтан
+        if (enc.spouting) {
+          const jx = wx + 58;
+          const hgt = 205;
+          const grd = ctx.createLinearGradient(0, wl, 0, wl - hgt);
+          grd.addColorStop(0, 'rgba(190, 240, 255, 0.85)');
+          grd.addColorStop(1, 'rgba(220, 250, 255, 0.1)');
+          ctx.fillStyle = grd;
+          ctx.beginPath();
+          ctx.moveTo(jx - 12, wl);
+          ctx.quadraticCurveTo(jx - 34, wl - hgt * 0.65, jx - 6, wl - hgt);
+          ctx.lineTo(jx + 6, wl - hgt);
+          ctx.quadraticCurveTo(jx + 34, wl - hgt * 0.65, jx + 12, wl);
+          ctx.closePath();
+          ctx.fill();
+          for (let i = 0; i < 10; i++) {
+            const k = (i + ((t * 1.6 + i * 0.13) % 1)) / 10;
+            const dx = Math.sin(i * 2.7 + t * 3) * 34 * k;
+            const dyB = wl - hgt * k;
+            ctx.fillStyle = 'rgba(225, 248, 255, 0.75)';
+            ctx.beginPath();
+            ctx.arc(jx + dx, dyB, 2.6 - k * 1.2, 0, TAU);
+            ctx.fill();
+          }
+          ctx.strokeStyle = 'rgba(190, 240, 255, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 8]);
+          ctx.strokeRect(jx - 34, wl - hgt, 68, hgt);
+          ctx.setLineDash([]);
+        }
+        // тело кита
+        const g = ctx.createLinearGradient(0, wy - 48, 0, wy + 18);
+        g.addColorStop(0, '#3f6a9e');
+        g.addColorStop(1, '#1e3c60');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(wx - 96, wy + 10);
+        ctx.quadraticCurveTo(wx - 88, wy - 44, wx - 10, wy - 48);
+        ctx.quadraticCurveTo(wx + 66, wy - 44, wx + 82, wy + 6);
+        ctx.quadraticCurveTo(wx + 10, wy + 22, wx - 96, wy + 10);
+        ctx.fill();
+        // брюхо
+        ctx.fillStyle = 'rgba(190, 220, 240, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(wx - 88, wy + 8);
+        ctx.quadraticCurveTo(wx - 10, wy + 20, wx + 74, wy + 6);
+        ctx.quadraticCurveTo(wx - 10, wy + 34, wx - 88, wy + 8);
+        ctx.fill();
+        // хвост
+        ctx.fillStyle = '#2a4d78';
+        ctx.beginPath();
+        ctx.moveTo(wx + 76, wy + 2);
+        ctx.lineTo(wx + 112, wy - 24 + Math.sin(t * 2) * 4);
+        ctx.lineTo(wx + 102, wy + 2);
+        ctx.lineTo(wx + 114, wy + 20 - Math.sin(t * 2) * 4);
+        ctx.closePath();
+        ctx.fill();
+        // глаз
+        ctx.fillStyle = '#f4f8ff';
+        ctx.beginPath();
+        ctx.arc(wx - 58, wy - 12, 4, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#12202c';
+        ctx.beginPath();
+        ctx.arc(wx - 59, wy - 12, 2.2, 0, TAU);
+        ctx.fill();
+        // дыхалo
+        ctx.fillStyle = '#1a3352';
+        ctx.beginPath();
+        ctx.ellipse(wx + 56, wy - 38, 6, 3, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        if (!enc.fleeing) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+          ctx.save();
+          ctx.fillStyle = 'rgba(8, 24, 44, 0.76)';
+          roundRect(ctx, wx - 86, wy - 96, 172, 20, 10);
+          ctx.fill();
+          ctx.fillStyle = '#cfe6ff';
+          ctx.font = '800 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('КИТ · ПОПАДИ МАГНИТОМ', wx, wy - 82);
+          ctx.strokeStyle = `rgba(160, 220, 255, ${0.35 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(wx, wy - 12, 108 + pulse * 4, Math.PI, TAU);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (enc.kind === 'octopus') {
+        const k = clamp(enc.t / enc.dur, 0, 1);
+        const rise = clamp(enc.t / 0.5, 0, 1);
+        const ox = enc.x;
+        const headY = wl - 8 - rise * 22 + Math.sin(t * 3) * 2;
+        const px = scene.playerX;
+        // опасная зона только на морской стороне моста
+        const dangerX = Math.max(scene.shoreX, ox - 135);
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 70, 50, ${0.1 + k * 0.12})`;
+        ctx.fillRect(dangerX, wl - 6, ox - dangerX, 26);
+        ctx.strokeStyle = 'rgba(255, 110, 80, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(dangerX, wl - 6);
+        ctx.lineTo(dangerX, wl + 20);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // щупальца тянутся к герою
+        ctx.strokeStyle = '#b23a6a';
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const a = i / 4;
+          const reach = 30 + k * 105 + Math.sin(t * 5 + i) * 6;
+          const endX = ox - 12 - reach * (0.45 + a * 0.55);
+          const endY = wl + 6 + Math.sin(t * 4 + i * 1.3) * 8 - a * 10;
+          ctx.lineWidth = 7 - i * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(ox - 6, wl + 2);
+          ctx.quadraticCurveTo(
+            ox - reach * 0.5,
+            wl - 26 - a * 18 + Math.sin(t * 6 + i) * 8,
+            endX,
+            endY
+          );
+          ctx.stroke();
+        }
+        // голова
+        const hg = ctx.createRadialGradient(ox + 6, headY - 10, 4, ox, headY, 34);
+        hg.addColorStop(0, '#e0608e');
+        hg.addColorStop(1, '#8a2450');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.ellipse(ox, headY - 6, 26, 23, 0, 0, TAU);
+        ctx.fill();
+        // глаза
+        ctx.fillStyle = '#fff2e4';
+        for (const sx of [-9, 9]) {
+          ctx.beginPath();
+          ctx.ellipse(ox + sx, headY - 10, 6, 7, 0, 0, TAU);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#1a0c14';
+        for (const sx of [-9, 9]) {
+          ctx.beginPath();
+          ctx.arc(ox + sx - 1.5, headY - 9, 2.6, 0, TAU);
+          ctx.fill();
+        }
+        // злые брови
+        ctx.strokeStyle = '#5a102c';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(ox - 16, headY - 19);
+        ctx.lineTo(ox - 4, headY - 15);
+        ctx.moveTo(ox + 16, headY - 19);
+        ctx.lineTo(ox + 4, headY - 15);
+        ctx.stroke();
+        ctx.restore();
+        // подсказка и таймер
+        const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+        ctx.save();
+        ctx.fillStyle = 'rgba(44, 8, 20, 0.8)';
+        roundRect(ctx, ox - 100, wl - 92, 190, 22, 11);
+        ctx.fill();
+        ctx.fillStyle = '#ffd0d8';
+        ctx.font = '800 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('ОСЬМИНОГ! ОТОЙДИ ◀ ИЛИ ПОПАДИ', ox - 5, wl - 77);
+        ctx.strokeStyle = `rgba(255, 110, 90, ${0.45 + pulse * 0.4})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, scene.bankY - 24, 30 + pulse * 5, 0, TAU);
+        ctx.stroke();
+        // полоска времени до захвата
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        roundRect(ctx, ox - 30, wl - 66, 60, 5, 2.5);
+        ctx.fill();
+        ctx.fillStyle = k > 0.6 ? '#ff5b48' : '#ffd257';
+        roundRect(ctx, ox - 30, wl - 66, 60 * (1 - k), 5, 2.5);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Краб у ног героя.
+    const c = z.crab;
+    if (c) {
+      const cw = c.state === 'flee' ? 1 : 1;
+      const wob = Math.sin(t * 22) * (c.state === 'flee' ? 2 : 1);
+      ctx.save();
+      ctx.translate(c.x, c.y - 6 + wob * 0.4);
+      ctx.scale(cw, 1);
+      // клешни и лапы
+      ctx.strokeStyle = '#b83a26';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) {
+        if (i === 0) continue;
+        for (let k = 0; k < 3; k++) {
+          const lx = i * (12 + k * 5);
+          const ly = 2 + k * 3;
+          ctx.beginPath();
+          ctx.moveTo(i * 9, 0);
+          ctx.lineTo(lx, ly + Math.sin(t * 18 + k + i) * 2);
+          ctx.stroke();
+        }
+      }
+      // тело
+      const body = ctx.createLinearGradient(0, -12, 0, 10);
+      body.addColorStop(0, '#ff7a4a');
+      body.addColorStop(1, '#b8341e');
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17, 10, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(70, 16, 8, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // клешни
+      ctx.fillStyle = '#e0502e';
+      for (const s of [-1, 1]) {
+        const open = c.state === 'flee' ? 0.5 : 0.25 + 0.25 * Math.sin(t * 16 + s);
+        ctx.save();
+        ctx.translate(s * 17, -5);
+        ctx.rotate(s * (0.5 + open));
+        ctx.beginPath();
+        ctx.ellipse(0, -3, 7, 4.5, 0, 0, TAU);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(s * 8, 5);
+        ctx.lineTo(s * 2, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      // глаза на стебельках
+      ctx.fillStyle = '#fff4e0';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(s * 6, -11, 3, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#1c1410';
+        ctx.beginPath();
+        ctx.arc(s * 6 + 0.6, -11, 1.4, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#fff4e0';
+      }
+      ctx.restore();
+
+      if (c.state !== 'flee') {
+        // подсказка: нажми на краба
+        const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 196, 90, ${0.45 + pulse * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y - 6, 27 + pulse * 5, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(24, 12, 6, 0.72)';
+        roundRect(ctx, c.x - 38, c.y - 55, 76, 19, 9);
+        ctx.fill();
+        ctx.fillStyle = '#ffd98a';
+        ctx.font = '800 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('НАЖМИ НА КРАБА', c.x, c.y - 42);
+        // полоска времени до укуса
+        if (c.life > 0) {
+          const left = clamp(1 - c.t / c.life, 0, 1);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+          roundRect(ctx, c.x - 20, c.y - 31, 40, 4, 2);
+          ctx.fill();
+          ctx.fillStyle = left > 0.4 ? '#ffd257' : '#ff5b48';
+          roundRect(ctx, c.x - 20, c.y - 31, 40 * left, 4, 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Пиратские лодки: страшные пираты с саблями и пистолетами.
+    for (const p of z.pirates) {
+      if (p.hit) {
+        const k = clamp(1 - p.boomT / 0.9, 0, 1);
+        const r = 18 + k * 78;
+        const g = ctx.createRadialGradient(p.x, wl - 24, 4, p.x, wl - 24, r);
+        g.addColorStop(0, `rgba(255, 244, 190, ${0.95 - k * 0.7})`);
+        g.addColorStop(0.45, `rgba(255, 140, 50, ${0.8 - k * 0.6})`);
+        g.addColorStop(1, 'rgba(120, 40, 20, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, wl - 24, r, 0, TAU);
+        ctx.fill();
+        for (let i = 0; i < 7; i++) {
+          const a = -Math.PI * (0.15 + (i / 6) * 0.7);
+          const d = 20 + k * (70 + (i % 3) * 22);
+          const cx = p.x + Math.cos(a) * d;
+          const cy = wl - 24 + Math.sin(a) * d + k * k * 60;
+          ctx.fillStyle = i % 2 ? '#6a4a2a' : '#ffd257';
+          ctx.beginPath();
+          ctx.arc(cx, cy, i % 2 ? 4 : 5, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(90, 50, 10, 0.6)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        continue;
+      }
+      const bob = Math.sin(t * 2.4 + p.x * 0.01) * 1.8;
+      ctx.save();
+      ctx.translate(p.x, wl + bob);
+      // след на воде
+      ctx.strokeStyle = 'rgba(220, 245, 245, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(34, 4);
+      ctx.lineTo(74, 7);
+      ctx.stroke();
+      // чёрный корпус с острым носом
+      ctx.fillStyle = '#1e1814';
+      ctx.beginPath();
+      ctx.moveTo(-54, -9);
+      ctx.lineTo(50, -9);
+      ctx.quadraticCurveTo(30, 14, -2, 16);
+      ctx.quadraticCurveTo(-34, 14, -54, -9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#8a2a24';
+      ctx.fillRect(-46, -9, 90, 3);
+      // бортовые шипы
+      ctx.fillStyle = '#2c2420';
+      for (const sx of [-36, -16, 4, 24]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -9);
+        ctx.lineTo(sx + 5, -16);
+        ctx.lineTo(sx + 10, -9);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // мачта и рваный чёрный парус
+      ctx.strokeStyle = '#3a2818';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(0, -88);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(24, 18, 22, 0.96)';
+      ctx.beginPath();
+      ctx.moveTo(2, -84);
+      ctx.quadraticCurveTo(38 + Math.sin(t * 2) * 4, -56, 6, -22);
+      ctx.lineTo(20, -26);
+      ctx.lineTo(12, -34);
+      ctx.lineTo(24, -38);
+      ctx.closePath();
+      ctx.fill();
+      // череп с костями на парусе
+      ctx.fillStyle = 'rgba(244, 236, 214, 0.94)';
+      ctx.beginPath();
+      ctx.arc(18, -54, 7, 0, TAU);
+      ctx.fill();
+      ctx.fillRect(13, -50, 10, 5);
+      ctx.fillStyle = '#1c181e';
+      ctx.beginPath();
+      ctx.arc(15.5, -55, 1.7, 0, TAU);
+      ctx.arc(20.5, -55, 1.7, 0, TAU);
+      ctx.fill();
+      // пираты: бандана, борода, повязка, сабля и пистолет
+      const men = [
+        { mx: -24, ph: 0, weapon: 'sabre' },
+        { mx: 20, ph: 2.1, weapon: 'pistol' },
+      ];
+      for (const man of men) {
+        const yb = Math.sin(t * 3 + man.ph) * 1.2;
+        const mx = man.mx;
+        // ноги
+        ctx.fillStyle = '#2a1e1a';
+        ctx.fillRect(mx - 5, -6 + yb, 4, 8);
+        ctx.fillRect(mx + 1, -6 + yb, 4, 8);
+        // камзол
+        ctx.fillStyle = '#7a1f1a';
+        ctx.beginPath();
+        ctx.moveTo(mx - 8, -24 + yb);
+        ctx.lineTo(mx + 8, -24 + yb);
+        ctx.lineTo(mx + 7, -5 + yb);
+        ctx.lineTo(mx - 7, -5 + yb);
+        ctx.closePath();
+        ctx.fill();
+        // пояс
+        ctx.fillStyle = '#1c1410';
+        ctx.fillRect(mx - 7, -12 + yb, 14, 3);
+        ctx.fillStyle = '#ffd257';
+        ctx.fillRect(mx - 2, -12 + yb, 4, 3);
+        // голова
+        ctx.fillStyle = '#d9a878';
+        ctx.beginPath();
+        ctx.arc(mx, -30 + yb, 6.5, 0, TAU);
+        ctx.fill();
+        // борода
+        ctx.fillStyle = '#1a1412';
+        ctx.beginPath();
+        ctx.moveTo(mx - 6, -28 + yb);
+        ctx.quadraticCurveTo(mx, -16 + yb, mx + 6, -28 + yb);
+        ctx.quadraticCurveTo(mx, -24 + yb, mx - 6, -28 + yb);
+        ctx.fill();
+        // чёрная бандана с узлом
+        ctx.fillStyle = '#141014';
+        ctx.beginPath();
+        ctx.ellipse(mx, -35 + yb, 8.5, 4, 0, 0, TAU);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(mx + 8, -35 + yb);
+        ctx.lineTo(mx + 14, -32 + yb);
+        ctx.lineTo(mx + 12, -38 + yb);
+        ctx.closePath();
+        ctx.fill();
+        // глаз и повязка
+        ctx.fillStyle = '#f4f0e4';
+        ctx.beginPath();
+        ctx.arc(mx - 2.4, -30.5 + yb, 1.7, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#0c0a0e';
+        ctx.beginPath();
+        ctx.arc(mx - 2.8, -30.5 + yb, 0.9, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = '#141014';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(mx + 1.5, -34 + yb);
+        ctx.lineTo(mx + 6, -28 + yb);
+        ctx.stroke();
+        // оружие
+        if (man.weapon === 'sabre') {
+          ctx.save();
+          ctx.translate(mx - 7, -20 + yb);
+          ctx.rotate(-0.5 + Math.sin(t * 6 + man.ph) * 0.22);
+          // гарда
+          ctx.fillStyle = '#d8a63a';
+          ctx.fillRect(-2, -4, 5, 4);
+          // изогнутая сабля
+          ctx.strokeStyle = '#e6edf4';
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, -3);
+          ctx.quadraticCurveTo(-14, -16, -26, -24);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.translate(mx - 6, -21 + yb);
+          // рука
+          ctx.fillStyle = '#d9a878';
+          ctx.beginPath();
+          ctx.arc(0, 0, 3, 0, TAU);
+          ctx.fill();
+          // пистолет
+          ctx.fillStyle = '#2a2a30';
+          ctx.fillRect(-14, -3, 15, 4);
+          ctx.fillRect(-1, -1, 4, 8);
+          ctx.fillStyle = '#8a6a3a';
+          ctx.fillRect(-2, 0, 3, 7);
+          // вспышка выстрела
+          if (Math.sin(t * 7 + 1) > 0.72) {
+            ctx.fillStyle = 'rgba(255, 220, 120, 0.9)';
+            ctx.beginPath();
+            ctx.arc(-17, -1, 4, 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+
+      // подсказка: пока лодку можно взорвать
+      if (!p.raided && !p.fleeing) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 110, 70, ${0.5 + pulse * 0.4})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, wl - 34, 62 + pulse * 5, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(36, 10, 6, 0.82)';
+        roundRect(ctx, p.x - 88, wl - 132, 176, 21, 10);
+        ctx.fill();
+        ctx.fillStyle = p.raiding ? '#ffb08a' : '#ffd98a';
+        ctx.font = '800 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          p.raiding ? 'ПОПАДИ, ПОКА НЕ ОГРАБИЛИ!' : 'ПОПАДИ МАГНИТОМ ПО ЛОДКЕ',
+          p.x,
+          wl - 118
+        );
+        ctx.restore();
+      }
+    }
+
+    // Пират высадился на мост: грабит героя, если лодку не взорвали.
+    for (const p of z.pirates) {
+      if (!p.raiding && !p.raided) continue;
+      const rx = scene.shoreX + 6;
+      const ry = scene.bankY;
+      const lift = p.raided ? Math.abs(Math.sin(t * 9)) * 4 : 0;
+      ctx.save();
+      ctx.translate(rx, ry - lift);
+      // ноги
+      ctx.fillStyle = '#2a1e1a';
+      ctx.fillRect(-7, -12, 6, 12);
+      ctx.fillRect(1, -12, 6, 12);
+      // камзол
+      ctx.fillStyle = '#7a1f1a';
+      ctx.beginPath();
+      ctx.moveTo(-12, -44);
+      ctx.lineTo(12, -44);
+      ctx.lineTo(10, -10);
+      ctx.lineTo(-10, -10);
+      ctx.closePath();
+      ctx.fill();
+      // пояс с пряжкой
+      ctx.fillStyle = '#1c1410';
+      ctx.fillRect(-10, -23, 20, 4);
+      ctx.fillStyle = '#ffd257';
+      ctx.fillRect(-3, -23, 6, 4);
+      // голова
+      ctx.fillStyle = '#d9a878';
+      ctx.beginPath();
+      ctx.arc(0, -54, 9, 0, TAU);
+      ctx.fill();
+      // борода
+      ctx.fillStyle = '#1a1412';
+      ctx.beginPath();
+      ctx.moveTo(-8, -51);
+      ctx.quadraticCurveTo(0, -34, 8, -51);
+      ctx.quadraticCurveTo(0, -45, -8, -51);
+      ctx.fill();
+      // чёрная бандана
+      ctx.fillStyle = '#141014';
+      ctx.beginPath();
+      ctx.ellipse(0, -61, 11.5, 5.5, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(11, -61);
+      ctx.lineTo(19, -57);
+      ctx.lineTo(16, -64);
+      ctx.closePath();
+      ctx.fill();
+      // глаз и повязка
+      ctx.fillStyle = '#f4f0e4';
+      ctx.beginPath();
+      ctx.arc(-3.4, -55, 2.3, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#0c0a0e';
+      ctx.beginPath();
+      ctx.arc(-3.8, -55, 1.2, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#141014';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(2, -60);
+      ctx.lineTo(8, -52);
+      ctx.stroke();
+      // пистолет, наставленный на героя
+      ctx.fillStyle = '#2a2a30';
+      ctx.fillRect(-30, -39, 20, 5);
+      ctx.fillRect(-14, -37, 5, 10);
+      ctx.fillStyle = '#d9a878';
+      ctx.beginPath();
+      ctx.arc(-15, -37, 4, 0, TAU);
+      ctx.fill();
+      // мешок с награбленным
+      const bag = p.raided ? 1 : 0.7;
+      ctx.fillStyle = '#8a6a3c';
+      ctx.beginPath();
+      ctx.ellipse(18, -24, 12 * bag, 14 * bag, 0.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#6a4f28';
+      ctx.fillRect(13, -40, 8, 6);
+      ctx.fillStyle = '#ffe08a';
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('₮', 18, -20);
+      ctx.restore();
+      // подпись над пиратом
+      ctx.save();
+      ctx.fillStyle = 'rgba(36, 8, 6, 0.86)';
+      roundRect(ctx, rx - 84, ry - 110, 168, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = p.raided ? '#ff9b8a' : '#ffd98a';
+      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        p.raided ? 'ОГРАБЛЕНО: −1000 МОНЕТ!' : `ГРАБЯТ! ПОПАДИ: ${Math.max(0, Math.ceil(p.raidT))}с`,
+        rx,
+        ry - 95
+      );
+      ctx.restore();
+    }
+
+    // Осьминог держит героя под водой.
+    if (z.grab) {
+      const g = z.grab;
+      const px = scene.playerX;
+      const py = scene.bankY;
+      ctx.save();
+      ctx.fillStyle = 'rgba(4, 22, 36, 0.42)';
+      ctx.fillRect(0, 0, scene.worldW, scene.worldH);
+      // щупальца вокруг героя
+      ctx.strokeStyle = '#b23a6a';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const a = -0.9 + i * 0.45 + Math.sin(t * 2.2 + i) * 0.12;
+        ctx.lineWidth = 8 - i * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(px - 18 + i * 9, py - 6);
+        ctx.quadraticCurveTo(
+          px + Math.cos(a) * 46,
+          py - 52 + Math.sin(a) * 26,
+          px + Math.cos(a + 0.3) * 26,
+          py - 74
+        );
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(44, 8, 20, 0.86)';
+      roundRect(ctx, px - 86, py - 154, 212, 46, 12);
+      ctx.fill();
+      ctx.fillStyle = '#ffe0d8';
+      ctx.font = '800 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`ОСЬМИНОГ ДЕРЖИТ: ${Math.max(0, Math.ceil(g.t))}с`, px + 20, py - 134);
+      ctx.fillStyle = '#ffb0a0';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.fillText(`Монеты исчезают: −${g.lost}`, px + 20, py - 118);
+      ctx.restore();
+    }
+  }
+
+  /** Сундук мертвеца на дне Занзибара: большой, со скелетом пирата на крышке. */
+  drawZanzibarChest(ctx, game, scene, t) {
+    const z = game.zanzibar;
+    const c = z && z.chest;
+    if (!c) return;
+    const p = game.zanzibarChestPos ? game.zanzibarChestPos() : null;
+    if (!p) return;
+    const cx = p.x;
+    const by = p.y;
+    const W = 152;
+    const bodyH = 58;
+    const topY = by - bodyH - 4;
+    const open = c.open && !c.closed;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+    const x0 = cx - W / 2;
+
+    ctx.save();
+    // тень на песке
+    ctx.fillStyle = 'rgba(4, 16, 24, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx, by - 1, W * 0.62, 12, 0, 0, TAU);
+    ctx.fill();
+    // водоросли у днища
+    ctx.strokeStyle = 'rgba(46, 120, 96, 0.7)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const gx = x0 - 10 + i * 5 + (i > 2 ? W + 14 : 0);
+      ctx.beginPath();
+      ctx.moveTo(gx, by - 2);
+      ctx.quadraticCurveTo(gx - 10, by - 18, gx - 4 + Math.sin(t * 1.4 + i) * 6, by - 34 - (i % 3) * 6);
+      ctx.stroke();
+    }
+
+    // золотое свечение из открытого сундука
+    if (open) {
+      const rg = ctx.createRadialGradient(cx, topY - 10, 6, cx, topY - 10, 158);
+      rg.addColorStop(0, `rgba(255, 228, 130, ${0.32 + pulse * 0.16})`);
+      rg.addColorStop(0.5, 'rgba(255, 202, 84, 0.12)');
+      rg.addColorStop(1, 'rgba(255, 202, 84, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(cx, topY - 10, 158, 0, TAU);
+      ctx.fill();
+    }
+
+    // Открытая крышка откинута назад-влево, за сундук.
+    if (open) {
+      ctx.save();
+      ctx.translate(x0 - 2, topY + 2);
+      ctx.rotate(-1.82 + Math.sin(t * 1.2) * 0.015);
+      const hw = W + 8;
+      const lidH = 40;
+      ctx.fillStyle = '#3a2817';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -lidH * 0.55);
+      ctx.quadraticCurveTo(hw * 0.5, -lidH * 1.35, hw, -lidH * 0.55);
+      ctx.lineTo(hw, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#6a4a28';
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(4, -lidH * 0.5);
+      ctx.quadraticCurveTo(hw * 0.5, -lidH * 1.24, hw - 4, -lidH * 0.5);
+      ctx.lineTo(hw - 4, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#2f3d46';
+      ctx.lineWidth = 6;
+      for (const bx of [hw * 0.2, hw * 0.5, hw * 0.8]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx, -lidH * 0.5);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(20, 14, 8, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(4, -1);
+      ctx.lineTo(hw - 4, -1);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Корпус сундука
+    const bodyGrad = ctx.createLinearGradient(0, topY, 0, topY + bodyH);
+    bodyGrad.addColorStop(0, '#8a5c30');
+    bodyGrad.addColorStop(0.55, '#6f4824');
+    bodyGrad.addColorStop(1, '#4c3018');
+    ctx.fillStyle = bodyGrad;
+    roundRect(ctx, x0, topY, W, bodyH, 6);
+    ctx.fill();
+    // вертикальные доски
+    ctx.strokeStyle = 'rgba(34, 20, 8, 0.5)';
+    ctx.lineWidth = 1.6;
+    for (let i = 1; i < 6; i++) {
+      const px = x0 + (W / 6) * i;
+      ctx.beginPath();
+      ctx.moveTo(px, topY + 3);
+      ctx.lineTo(px, topY + bodyH - 3);
+      ctx.stroke();
+    }
+    // железные полосы
+    ctx.fillStyle = '#3c4a52';
+    ctx.fillRect(x0, topY + 7, W, 7);
+    ctx.fillRect(x0, topY + bodyH - 15, W, 7);
+    ctx.fillStyle = 'rgba(190, 220, 232, 0.22)';
+    ctx.fillRect(x0, topY + 7, W, 2);
+    ctx.fillRect(x0, topY + bodyH - 15, W, 2);
+    // заклёпки
+    ctx.fillStyle = '#c9a34a';
+    for (let i = 0; i < 8; i++) {
+      const rx = x0 + 10 + i * ((W - 20) / 7);
+      ctx.beginPath();
+      ctx.arc(rx, topY + 10.5, 1.8, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(rx, topY + bodyH - 11.5, 1.8, 0, TAU);
+      ctx.fill();
+    }
+    // углы окованы железом
+    ctx.fillStyle = '#2f3b42';
+    for (const [ux, uy] of [
+      [x0, topY],
+      [x0 + W - 10, topY],
+      [x0, topY + bodyH - 12],
+      [x0 + W - 10, topY + bodyH - 12],
+    ]) {
+      ctx.fillRect(ux, uy, 10, 12);
+    }
+
+    if (open) {
+      // тёмное нутро и гора золота
+      ctx.fillStyle = '#1c0f07';
+      ctx.beginPath();
+      ctx.ellipse(cx, topY + 2, W / 2 - 6, 10, 0, 0, TAU);
+      ctx.fill();
+      const gold = ctx.createRadialGradient(cx - 6, topY - 2, 3, cx, topY, 66);
+      gold.addColorStop(0, '#fff2b0');
+      gold.addColorStop(0.45, '#ffd257');
+      gold.addColorStop(1, '#b47c1e');
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.moveTo(x0 + 12, topY + 1);
+      ctx.quadraticCurveTo(cx - 26, topY - 22 - pulse * 2, cx + 4, topY - 15);
+      ctx.quadraticCurveTo(cx + 34, topY - 24, x0 + W - 12, topY + 1);
+      ctx.closePath();
+      ctx.fill();
+      // монеты в горке
+      for (let i = 0; i < 12; i++) {
+        const mx = cx - 46 + ((i * 37) % 92);
+        const my = topY - 4 - ((i * 13) % 14) - Math.sin(t * 2.4 + i) * 0.8;
+        ctx.fillStyle = i % 3 === 0 ? '#fff0a8' : '#ffcf4a';
+        ctx.beginPath();
+        ctx.ellipse(mx, my, 5.4, 3.2, i * 0.28, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120, 76, 12, 0.65)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+      // самоцветы
+      ctx.fillStyle = '#5fd0ff';
+      ctx.beginPath();
+      ctx.arc(cx - 22, topY - 12, 3.4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ff6f8a';
+      ctx.beginPath();
+      ctx.arc(cx + 26, topY - 10, 3, 0, TAU);
+      ctx.fill();
+      // обод по переднему краю
+      ctx.strokeStyle = 'rgba(255, 226, 150, 0.65)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(cx, topY + 2, W / 2 - 4, 5, 0, 0.1, Math.PI - 0.1);
+      ctx.stroke();
+      // искры над золотом
+      for (let i = 0; i < 4; i++) {
+        const sa = t * 1.6 + i * 1.7;
+        if (Math.sin(sa * 2.1 + i) > 0.35) {
+          ctx.fillStyle = 'rgba(255, 246, 190, 0.85)';
+          ctx.beginPath();
+          ctx.arc(cx - 40 + i * 26, topY - 20 - Math.abs(Math.sin(sa)) * 16, 1.8, 0, TAU);
+          ctx.fill();
+        }
+      }
+    } else {
+      // Закрытая крышка: полукруглый свод.
+      const lid = ctx.createLinearGradient(0, topY - 42, 0, topY + 2);
+      lid.addColorStop(0, '#9a6a38');
+      lid.addColorStop(0.6, '#7a5229');
+      lid.addColorStop(1, '#5c3c1c');
+      ctx.fillStyle = lid;
+      ctx.beginPath();
+      ctx.moveTo(x0 - 4, topY + 2);
+      ctx.quadraticCurveTo(x0 - 4, topY - 34, cx, topY - 40);
+      ctx.quadraticCurveTo(x0 + W + 4, topY - 34, x0 + W + 4, topY + 2);
+      ctx.closePath();
+      ctx.fill();
+      // железные полосы по своду
+      ctx.strokeStyle = '#3c4a52';
+      ctx.lineWidth = 7;
+      for (const bx of [x0 + W * 0.18, cx, x0 + W * 0.82]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, topY + 1);
+        ctx.lineTo(bx, topY - 40 + Math.abs(bx - cx) * 0.34);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(210, 234, 244, 0.22)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x0 + 8, topY + 1);
+      ctx.quadraticCurveTo(cx, topY - 38, x0 + W - 8, topY + 1);
+      ctx.stroke();
+      // замок
+      ctx.fillStyle = '#c9a34a';
+      roundRect(ctx, cx - 11, topY - 4, 22, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = '#3a2a10';
+      ctx.beginPath();
+      ctx.arc(cx, topY + 4, 3, 0, TAU);
+      ctx.fill();
+      ctx.fillRect(cx - 1.4, topY + 6, 2.8, 6);
+    }
+
+    // Скелет пирата в треуголке лежит на сундуке.
+    this.drawSkeletonPirate(ctx, open ? cx + 10 : cx - 2, open ? topY - 4 : topY - 34, t, open ? 0.1 : -0.07);
+
+    // Подписи и пульсирующая рамка.
+    if (!c.closed) {
+      const label = !open
+        ? 'СУНДУК МЕРТВЕЦА · ОТКРОЙ МАГНИТОМ'
+        : c.pool > 0
+        ? 'ЗАГЛЯНИ В СУНДУК МАГНИТОМ'
+        : 'СУНДУК ПУСТ';
+      if (!open) {
+        ctx.strokeStyle = `rgba(255, 210, 110, ${0.3 + pulse * 0.4})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, by - 54, W * 0.72 + pulse * 5, 56 + pulse * 4, 0, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(10, 28, 36, 0.82)';
+      roundRect(ctx, cx - 110, by - 190, 220, 23, 11);
+      ctx.fill();
+      ctx.fillStyle = !open ? '#ffe08a' : c.pool > 0 ? '#c8ffd8' : '#b9c8cc';
+      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, cx, by - 174);
+    } else {
+      ctx.fillStyle = 'rgba(200, 220, 226, 0.7)';
+      ctx.font = '800 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('СУНДУК МЕРТВЕЦА ЗАКРЫТ', cx, by - 150);
+    }
+    ctx.restore();
+  }
+
+  /** Скелет пирата в треуголке: лежит поперёк сундука. */
+  drawSkeletonPirate(ctx, x, y, t, tilt = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    const bone = '#e9e3cf';
+    const dark = '#b6ae92';
+    ctx.strokeStyle = bone;
+    ctx.fillStyle = bone;
+    ctx.lineCap = 'round';
+
+    // таз и позвоночник
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(26, 2, 9, 7, 0.2, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = bone;
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(-16, 0);
+    ctx.quadraticCurveTo(4, 5, 24, 2);
+    ctx.stroke();
+    // рёбра
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 4; i++) {
+      const rx = -10 + i * 7;
+      ctx.beginPath();
+      ctx.moveTo(rx, 1);
+      ctx.quadraticCurveTo(rx + 4, -10 - i * 0.6, rx + 9, -1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(rx + 1, 3);
+      ctx.quadraticCurveTo(rx + 5, 12, rx + 9, 4);
+      ctx.stroke();
+    }
+    // руки
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-12, -2);
+    ctx.lineTo(-2, 10);
+    ctx.lineTo(10, 12);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-12, 2);
+    ctx.lineTo(2, 18 + Math.sin(t * 1.6) * 1.2);
+    ctx.stroke();
+    // ноги
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(32, 0);
+    ctx.lineTo(56, 8);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(32, 5);
+    ctx.lineTo(54, 17);
+    ctx.stroke();
+    // суставы
+    ctx.fillStyle = bone;
+    for (const [jx, jy] of [[-12, -1], [-12, 3], [26, -1], [26, 5], [56, 8], [54, 17], [-2, 10]]) {
+      ctx.beginPath();
+      ctx.arc(jx, jy, 2.6, 0, TAU);
+      ctx.fill();
+    }
+    // череп и челюсть
+    ctx.fillStyle = bone;
+    ctx.beginPath();
+    ctx.arc(-34, -2, 13, 0, TAU);
+    ctx.fill();
+    roundRect(ctx, -43, 4, 17, 9, 3);
+    ctx.fill();
+    // глазницы и нос
+    ctx.fillStyle = '#1c2226';
+    ctx.beginPath();
+    ctx.arc(-39, -4, 3.6, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-30, -4, 3.6, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-34.6, 1);
+    ctx.lineTo(-32, 5);
+    ctx.lineTo(-37.2, 5);
+    ctx.closePath();
+    ctx.fill();
+    // зубы
+    ctx.strokeStyle = '#8a8268';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-40 + i * 3.6, 5);
+      ctx.lineTo(-40 + i * 3.6, 12);
+      ctx.stroke();
+    }
+    // пиратская треуголка
+    ctx.fillStyle = '#211a1c';
+    ctx.beginPath();
+    ctx.moveTo(-58, -10);
+    ctx.quadraticCurveTo(-48, -30, -34, -22);
+    ctx.quadraticCurveTo(-20, -30, -10, -10);
+    ctx.quadraticCurveTo(-24, -2, -34, -8);
+    ctx.quadraticCurveTo(-44, -2, -58, -10);
+    ctx.closePath();
+    ctx.fill();
+    // золотой кант
+    ctx.strokeStyle = '#d8a63a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-56, -10);
+    ctx.quadraticCurveTo(-44, -3, -34, -9);
+    ctx.quadraticCurveTo(-24, -3, -12, -10);
+    ctx.stroke();
+    // маленький череп на шляпе
+    ctx.fillStyle = '#f0e6c8';
+    ctx.beginPath();
+    ctx.arc(-34, -16, 3.4, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#211a1c';
+    ctx.beginPath();
+    ctx.arc(-35.2, -16.4, 1, 0, TAU);
+    ctx.arc(-32.8, -16.4, 1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Шторм Занзибара: тучи, ливень, мишень и удар молнии. */
+  drawZanzibarStorm(ctx, game, scene, t) {
+    const z = game.zanzibar;
+    const W = this.worldW;
+    const H = this.worldH;
+    const wl = scene.waterY;
+    const b = z.bolt;
+
+    // общий холодный тон и потемневшее небо
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 30, 58, 0.16)';
+    ctx.fillRect(-20, -60, W + 40, H + 120);
+    const dark = ctx.createLinearGradient(0, -40, 0, wl + 140);
+    dark.addColorStop(0, 'rgba(6, 16, 34, 0.66)');
+    dark.addColorStop(0.55, 'rgba(10, 30, 55, 0.3)');
+    dark.addColorStop(1, 'rgba(10, 30, 55, 0)');
+    ctx.fillStyle = dark;
+    ctx.fillRect(-20, -60, W + 40, wl + 200);
+
+    // тяжёлые тучи у верха кадра
+    for (let i = 0; i < 7; i++) {
+      const cx = ((i * 0.19 * W + t * (9 + i * 3)) % (W + 280)) - 140;
+      const cy = 36 + (i % 3) * 28 + Math.sin(t * 0.6 + i) * 4;
+      ctx.fillStyle = `rgba(18, 30, 50, ${0.42 + (i % 2) * 0.14})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 140 + i * 10, 30 + (i % 2) * 8, 0, 0, TAU);
+      ctx.ellipse(cx + 76, cy + 10, 96, 22, 0, 0, TAU);
+      ctx.fill();
+    }
+
+    // косой ливень
+    ctx.strokeStyle = 'rgba(190, 224, 244, 0.42)';
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 96; i++) {
+      const x = ((i * 53 + t * 300) % (W + 120)) - 60;
+      const y = ((t * 780 + i * 97) % (wl + 90)) - 20;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 9, y + 26);
+      ctx.stroke();
+    }
+
+    // вспышка после удара
+    if (b && b.struck) {
+      const k = clamp(1 - (b.t - b.warn) / 0.45, 0, 1);
+      if (k > 0) {
+        ctx.fillStyle = `rgba(210, 236, 255, ${0.4 * k})`;
+        ctx.fillRect(-20, -60, W + 40, H + 120);
+      }
+    }
+    ctx.restore();
+
+    if (!b) return;
+    if (!b.struck) {
+      // мишень: сюда ударит молния — подведи магнит
+      const pulse = 0.5 + 0.5 * Math.sin(t * 18);
+      const left = clamp(1 - b.t / b.warn, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = `rgba(190, 236, 255, ${0.28 + pulse * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(b.x, 0);
+      ctx.lineTo(b.x, wl);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(255, 238, 150, ${0.5 + pulse * 0.4})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(b.x, wl, 58, 15, 0, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(10, 24, 44, 0.84)';
+      roundRect(ctx, b.x - 82, wl - 82, 164, 21, 10);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9a0';
+      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡ МОЛНИЯ! ВЕДИ МАГНИТ', b.x, wl - 67);
+      // полоска времени до удара
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      roundRect(ctx, b.x - 34, wl - 56, 68, 5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#ffe081';
+      roundRect(ctx, b.x - 34, wl - 56, 68 * left, 5, 2.5);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      const age = b.t - b.warn;
+      if (age < 0.28) {
+        const a = clamp(1 - age / 0.28, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = a;
+        // ветвящаяся молния от неба до воды
+        ctx.strokeStyle = 'rgba(255, 250, 210, 0.95)';
+        ctx.lineWidth = 6;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(180, 230, 255, 0.95)';
+        ctx.shadowBlur = 22;
+        let x = b.x;
+        ctx.beginPath();
+        ctx.moveTo(b.x, -20);
+        for (let i = 1; i <= 7; i++) {
+          const yy = -20 + ((wl + 20) * i) / 7;
+          x = b.x + Math.sin(i * 2.7 + b.seed * 6) * (16 - i * 0.8);
+          ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.stroke();
+        // отблеск на воде
+        const rg = ctx.createRadialGradient(b.x, wl, 2, b.x, wl, 90);
+        rg.addColorStop(0, `rgba(220, 244, 255, ${0.6 * a})`);
+        rg.addColorStop(1, 'rgba(180, 230, 255, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(b.x, wl, 90, 26, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
   /** Жаркое марево и оранжевая кайма при перегреве. */
   drawMaldivesHeat(ctx, game, scene, t) {
     const heat = game.heat.value;
@@ -5216,6 +6688,11 @@ export class Renderer {
     if (mode === 'rain') this.drawRainfall(ctx, W, wl, t);
     if (mode === 'heat') this.drawHeatShimmer(ctx, W, wl, t);
     if (mode === 'frost') this.drawFrostAir(ctx, W, wl, t);
+
+    // Финал раунда Занзибара: шторм, ливень и молнии.
+    if (game.isZanzibar && game.zanzibar && game.zanzibar.active && game.zanzibar.storm) {
+      this.drawZanzibarStorm(ctx, game, scene, t);
+    }
 
     if (theme.fog) {
       const a = theme.fog;
@@ -8202,6 +9679,24 @@ export class Renderer {
     if (!m.visible) return;
     const def = game.player.magnet;
     if (!def) return;
+
+    // «Лихорадка» Занзибара: раскалённый магнит с большим ореолом.
+    if (game.zanzibarFeverActive) {
+      const pulse = 0.75 + 0.25 * Math.sin(game.time * 9);
+      const glow = ctx.createRadialGradient(m.x, m.y, 2, m.x, m.y, 74 * pulse);
+      glow.addColorStop(0, 'rgba(255, 220, 140, 0.55)');
+      glow.addColorStop(0.45, 'rgba(255, 100, 40, 0.35)');
+      glow.addColorStop(1, 'rgba(255, 60, 20, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 74 * pulse, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 140, 60, ${0.4 + 0.25 * Math.sin(game.time * 11)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 30 + pulse * 8, 0, TAU);
+      ctx.stroke();
+    }
 
     let rot = 0;
     if (game.state === 'aim') rot = -0.35;

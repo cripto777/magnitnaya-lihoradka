@@ -12,7 +12,7 @@
 //  парабола y = ax² + bx + c через точку старта и точку падения.
 // ============================================================================
 
-import { WORLD } from './data.js?v=21';
+import { WORLD } from './data.js?v=28';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const DEG = 180 / Math.PI;

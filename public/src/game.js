@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=21';
-import { AudioKit } from './audio.js?v=21';
-import { PlayerController } from './player.js?v=21';
-import { River } from './river.js?v=21';
-import { Renderer } from './render.js?v=21';
-import { UI } from './ui.js?v=21';
+} from './data.js?v=28';
+import { AudioKit } from './audio.js?v=28';
+import { PlayerController } from './player.js?v=28';
+import { River } from './river.js?v=28';
+import { Renderer } from './render.js?v=28';
+import { UI } from './ui.js?v=28';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=21';
+} from './net.js?v=28';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -222,6 +222,8 @@ export class Game {
       passT: 0,
     };
     this.pirateQuiz = null;
+    // Пляж Занзибара: раунд на 5 минут, прилив, крабы, пираты и «Лихорадка».
+    this.zanzibar = this.makeZanzibarState();
     // Погружение с яхты/корабля: маска, пинпойнтер и мелкие грузы.
     this.dive = {
       active: false,
@@ -353,6 +355,8 @@ export class Game {
     if (!this.ownedRopes.has(this.loadout.ropeId)) this.loadout.ropeId = START.ropeId;
     this.ownedMagnets.add(START.magnetId);
     this.ownedRopes.add(START.ropeId);
+    // Занзибар бесплатный на время проверки: открываем и в старых сохранениях.
+    if (priceOf('zanzibar') <= 0) this.unlocked.add('zanzibar');
     if (!this.vesselId || !this.ownedVessels.has(this.vesselId)) {
       this.vesselId = this.ownedVessels.size ? [...this.ownedVessels][0] : null;
     }
@@ -846,7 +850,8 @@ export class Game {
       this.location.id !== 'egypt' &&
       this.location.id !== 'swamps' &&
       this.location.id !== 'maldives' &&
-      this.location.id !== 'fountains'
+      this.location.id !== 'fountains' &&
+      this.location.id !== 'zanzibar'
     );
   }
 
@@ -857,6 +862,1176 @@ export class Game {
 
   get isMaldives() {
     return this.location.id === 'maldives';
+  }
+
+  // =========================================================================
+  //  Пляж Занзибара: платный уровень с таймером прилива
+  // =========================================================================
+
+  get isZanzibar() {
+    return this.location.id === 'zanzibar';
+  }
+
+  /** Магнит раскалён: большой радиус и мгновенное вытягивание. */
+  get zanzibarFeverActive() {
+    return !!(this.zanzibar && this.zanzibar.feverT > 0);
+  }
+
+  makeZanzibarState(baseWaterY = null) {
+    const base = baseWaterY == null && this.scene ? this.scene.waterY : baseWaterY;
+    return {
+      active: false,
+      timeLeft: 300,
+      elapsed: 0,
+      score: 0,
+      weight: 0,
+      casts: 0,
+      streak: 0,
+      bestStreak: 0,
+      feverT: 0,
+      autoPullT: 0,
+      tide: 0,
+      baseWaterY: base,
+      playerX: null,
+      crab: null,
+      crabTimer: 14,
+      crabsRepelled: 0,
+      pirates: [],
+      pirateSpawns: 0,
+      piratesSunk: 0,
+      pirateLoot: 0,
+      robbed: 0,
+      piratesRobbed: 0,
+      // Морские встречи: идут по очереди, по одной за раз.
+      enc: null,
+      encBag: [],
+      encGap: 7,
+      grab: null,
+      seaRepelled: 0,
+      dolphinsPetted: 0,
+      octoDodged: 0,
+      // Шторм последней минуты: молнии бьют в воду.
+      storm: false,
+      stormNext: 3,
+      bolt: null,
+      lightning: 0,
+      // Сундук мертвеца на дне: открывается магнитом и закрывается перед штормом.
+      chest: null,
+      chestLoot: 0,
+      chestDips: 0,
+    };
+  }
+
+  /** Начать раунд при первом забросе на Занзибаре. */
+  startZanzibarRound() {
+    const base = this.scene ? this.scene.waterY : null;
+    this.zanzibar = this.makeZanzibarState(base);
+    const z = this.zanzibar;
+    z.active = true;
+    z.timeLeft = 300;
+    z.crabTimer = 12 + Math.random() * 4;
+    z.playerX = this.scene ? Math.max(46, this.scene.shoreX - 46) : null;
+    z.encGap = 7;
+    z.encBag = [
+      'dolphin', 'ray', 'octopus', 'whale', 'pirates', 'shark',
+      'dolphin', 'octopus', 'pirates', 'whale', 'ray', 'shark', 'pirates', 'octopus',
+    ];
+    z.chest = {
+      frac: 0.62 + Math.random() * 0.06,
+      open: false,
+      closed: false,
+      cool: 0,
+      touched: false,
+      pool: 5000,
+    };
+    if (this.ui) {
+      this.ui.updateMoney(this.coins);
+      this.ui.toast('Прилив начался! 5 минут: сундук мертвеца на дне, звери и пираты', 3000);
+    }
+  }
+
+  /** Закончить раунд Занзибара и показать итог. */
+  endZanzibarRound() {
+    const z = this.zanzibar;
+    if (!z || !z.active) return;
+    z.active = false;
+    this.cancelAim();
+    this.river.releaseItems();
+    this.haul = [];
+    this.attachedWeight = 0;
+    this.magnet.visible = false;
+    this.ropeBroken = false;
+    this.shake = 0;
+    this.tension = 0;
+    this.state = 'result';
+    if (this.scene && z.baseWaterY != null) this.scene.waterY = z.baseWaterY;
+    z.tide = 0;
+    z.crab = null;
+    z.pirates = [];
+    z.feverT = 0;
+    z.enc = null;
+    z.encBag = [];
+    z.grab = null;
+    z.storm = false;
+    z.bolt = null;
+    z.chest = null;
+    this.walkDir = 0;
+    if (this.ui) this.ui.updateWalk();
+
+    const stat = this.locationStats.zanzibar || { best: 0, casts: 0 };
+    stat.bestScore = Math.max(stat.bestScore || 0, Math.round(z.score));
+    this.locationStats.zanzibar = stat;
+    this.save();
+
+    this.ui.updateMoney(this.coins);
+    this.ui.setPull('hidden');
+    this.ui.setWeight(0, this.ropeCapacity, false);
+    this.ui.showResult({
+      success: true,
+      empty: false,
+      loot: [],
+      weight: z.weight,
+      price: Math.round(z.score),
+      magnet: this.player.magnet,
+      rope: this.player.rope,
+      lostCost: 0,
+      location: this.location,
+      coins: this.coins,
+      reason: '',
+      note: '',
+      zanzibarRound: {
+        score: Math.round(z.score),
+        casts: z.casts,
+        crabs: z.crabsRepelled,
+        sea: z.seaRepelled,
+        dolphins: z.dolphinsPetted,
+        pirates: z.piratesSunk,
+        pirateLoot: z.pirateLoot,
+        robbed: z.robbed,
+        lightning: z.lightning,
+        chestLoot: z.chestLoot,
+        chestDips: z.chestDips,
+        bestStreak: z.bestStreak,
+        best: stat.bestScore || 0,
+      },
+    });
+    this.audio.success();
+    this.haptic('success');
+  }
+
+  /** Сбросить раунд при уходе с уровня или перезаходе. */
+  stopZanzibarRound() {
+    const z = this.zanzibar;
+    if (z && z.baseWaterY != null && this.scene) this.scene.waterY = z.baseWaterY;
+    this.zanzibar = this.makeZanzibarState(this.scene ? this.scene.waterY : null);
+  }
+
+  /** Очки за удачный заброс и серия ценных находок. */
+  zanzibarOnCast(haul, price, weight) {
+    const z = this.zanzibar;
+    if (!this.isZanzibar || !z || !z.active) return;
+    z.score += Math.round(price);
+    z.weight += weight;
+    const valuable = (haul || []).some(
+      (it) => it.def && (it.def.treasure || (it.def.price || 0) >= 700)
+    );
+    if (valuable) {
+      z.streak += 1;
+      z.bestStreak = Math.max(z.bestStreak, z.streak);
+      if (z.streak >= 3) {
+        z.streak = 0;
+        z.feverT = 15;
+        z.autoPullT = 0;
+        this.ui.toast('🔥 ЛИХОРАДКА! Магнит раскалён на 15 секунд', 2600);
+        this.addText(this.scene.handX, this.scene.handY - 30, 'ЛИХОРАДКА!', '#ff7a3a', 19, 2);
+        this.audio.buy();
+        this.haptic('success');
+      } else {
+        this.addText(this.scene.handX, this.scene.handY - 26, `ЦЕННОЕ ${z.streak}/3`, '#ffd257', 15, 1.6);
+      }
+    } else {
+      z.streak = 0;
+    }
+  }
+
+  /** Неудачный заброс рвёт серию ценных находок. */
+  zanzibarBreakStreak() {
+    const z = this.zanzibar;
+    if (z && z.active) z.streak = 0;
+  }
+
+  updateZanzibar(dt) {
+    if (this.ui) this.ui.updateZanzibar();
+    if (!this.isZanzibar || !this.zanzibar || !this.zanzibar.active) return;
+    const z = this.zanzibar;
+    const playing =
+      this.state === 'aim' ||
+      this.state === 'flying' ||
+      this.state === 'sinking' ||
+      this.state === 'bottom' ||
+      this.state === 'retrieving' ||
+      this.state === 'straining' ||
+      this.state === 'snagged' ||
+      this.state === 'broken' ||
+      this.state === 'ice' ||
+      this.state === 'zgrabbed';
+    if (!playing) return;
+
+    z.elapsed += dt;
+    z.timeLeft = Math.max(0, z.timeLeft - dt);
+    z.tide = clamp(1 - z.timeLeft / 300, 0, 1);
+
+    // Прилив поднимает воду и сносит магнит в сторону.
+    const s = this.scene;
+    if (s && z.baseWaterY != null) s.waterY = z.baseWaterY - z.tide * 62;
+    const drift = (5 + z.tide * 40) * dt;
+    const minX = s ? s.shoreX + 24 : 0;
+    const maxX = s ? s.worldW - 28 : 0;
+    if (this.state === 'sinking') this.sinkX = clamp(this.sinkX + drift, minX, maxX);
+    else if (this.state === 'bottom') this.landX = clamp(this.landX + drift, minX, maxX);
+    else if (this.state === 'straining' || this.state === 'snagged') {
+      this.strainX = clamp(this.strainX + drift, minX, maxX);
+    } else if (this.state === 'retrieving') {
+      this.retrieveFrom.x = clamp(this.retrieveFrom.x + drift, minX, maxX);
+    }
+
+    // «Лихорадка»: таймер и мгновенное вытягивание груза.
+    if (z.feverT > 0) z.feverT = Math.max(0, z.feverT - dt);
+    if (this.state === 'bottom' && z.autoPullT > 0) {
+      z.autoPullT -= dt;
+      if (z.autoPullT <= 0) this.pullRope();
+    }
+
+    // Осьминог утащил героя: 15 секунд под водой, монеты исчезают.
+    if (z.grab) {
+      this.updateZanzibarGrab(dt);
+      if (z.timeLeft <= 0) this.endZanzibarRound();
+      return;
+    }
+
+    // Крабы: выбегают на берег и грызут верёвку у ног.
+    if (!z.crab) {
+      z.crabTimer -= dt;
+      if (z.crabTimer <= 0 && z.timeLeft > 5) {
+        z.crabTimer = 19 + Math.random() * 7;
+        const rawPx = s ? s.playerX : 60;
+        const px = s ? Math.min(rawPx, s.shoreX - 30) : rawPx;
+        const by = s ? s.bankY : 396;
+        z.crab = {
+          x: px + 46 + Math.random() * 14,
+          x0: px + 96 + Math.random() * 18,
+          x1: px + 40 + Math.random() * 14,
+          y: by + 16,
+          t: 0,
+          life: 4.3,
+          state: 'run',
+          dir: 1,
+        };
+        this.addText(z.crab.x, z.crab.y - 34, 'КРАБ!', '#ffb545', 14, 1.4);
+      }
+    } else {
+      const c = z.crab;
+      c.t += dt;
+      if (c.state === 'flee') {
+        c.x += c.dir * 150 * dt;
+        if (c.t >= c.life) z.crab = null;
+      } else {
+        const k = clamp(c.t / 0.55, 0, 1);
+        c.x = lerp(c.x0, c.x1, 1 - (1 - k) * (1 - k));
+        if (c.t >= c.life) {
+          z.crab = null;
+          this.crabBite();
+        }
+      }
+    }
+
+    // Пиратские лодки: плывут к берегу. Не попал магнитом — пираты высаживаются
+    // на мост и грабят героя на 1000 монет, потом уходят.
+    for (let i = z.pirates.length - 1; i >= 0; i--) {
+      const p = z.pirates[i];
+      p.t += dt;
+      if (p.hit) {
+        p.boomT -= dt;
+        if (p.boomT <= 0) z.pirates.splice(i, 1);
+        continue;
+      }
+      const shoreStop = (s ? s.shoreX : 140) + 40;
+      const rightEdge = (s ? s.worldW : 1200) + 100;
+      if (p.raiding) {
+        p.raidT -= dt;
+        if (!p.raided && p.raidT <= 0) {
+          p.raided = true;
+          p.raidT = 1.3;
+          this.zanzibarPiratesRaid(p);
+        } else if (p.raided && p.raidT <= 0) {
+          p.raiding = false;
+          p.fleeing = true;
+          p.dir = 1;
+          p.speed = 200;
+        }
+      } else if (p.fleeing) {
+        p.x += p.speed * dt;
+        if (p.x > rightEdge) z.pirates.splice(i, 1);
+      } else {
+        p.x -= p.speed * dt;
+        if (p.x <= shoreStop) {
+          p.x = shoreStop;
+          p.raiding = true;
+          p.raidT = 1.5;
+          if (s) this.addText(shoreStop, s.waterY - 74, 'ПИРАТЫ ПРИЧАЛИЛИ!', '#ffb07a', 16, 1.8);
+          this.ui.toast('Пираты причалили! Успей попасть магнитом, иначе ограбят на 1000 монет!', 2800);
+          this.audio.fail();
+          this.haptic('error');
+        }
+      }
+    }
+
+    // Морские встречи: по одной за раз, строго по очереди.
+    if (z.enc) this.updateZanzibarEncounter(dt);
+    else {
+      z.encGap -= dt;
+      if (z.encGap <= 0 && z.timeLeft > 14) this.spawnZanzibarEncounter();
+    }
+
+    // Сундук мертвеца: таймер отката и закрытие за 65 секунд до конца раунда.
+    if (z.chest) {
+      if (z.chest.cool > 0) z.chest.cool = Math.max(0, z.chest.cool - dt);
+      if (!z.chest.closed && z.timeLeft <= 65) this.closeZanzibarChest();
+    }
+
+    // Шторм последней минуты: молнии бьют в воду.
+    if (!z.storm && z.timeLeft <= 65) this.startZanzibarStorm();
+    if (z.storm) this.updateZanzibarStorm(dt);
+
+    // Попадание магнитом по зверям и пиратским лодкам.
+    this.zanzibarMagnetChecks();
+
+    if (z.timeLeft <= 0) this.endZanzibarRound();
+  }
+
+  /** Осьминог утащил героя: тикает таймер 15 секунд и тают монеты. */
+  updateZanzibarGrab(dt) {
+    const z = this.zanzibar;
+    const g = z.grab;
+    if (!g) return;
+    g.t -= dt;
+    if (g.rate > 0) {
+      g.acc += g.rate * dt;
+      const whole = Math.floor(g.acc);
+      if (whole >= 1) {
+        g.acc -= whole;
+        const lost = Math.min(this.coins, whole);
+        this.coins -= lost;
+        g.lost += lost;
+        if (lost > 0) {
+          this.ui.updateMoney(this.coins);
+          z.score = Math.max(0, z.score - lost);
+        }
+      }
+    }
+    g.bubbleT = (g.bubbleT || 0) - dt;
+    const s = this.scene;
+    if (g.bubbleT <= 0 && s) {
+      g.bubbleT = 0.45;
+      this.addBubble(s.playerX + (Math.random() - 0.5) * 44, s.bankY - 16 - Math.random() * 24);
+    }
+    if (g.t <= 0) {
+      z.grab = null;
+      this.state = 'aim';
+      this.ui.toast(`Осьминог отпустил тебя! Пропало монет: −${g.lost}`, 2800);
+      this.audio.fail();
+      if (this.ui) this.ui.updateWalk();
+    }
+  }
+
+  /** Осьминог дотянулся до героя и утаскивает его под воду. */
+  zanzibarGrabPlayer() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !z.active || z.grab) return;
+    this.zanzibarBreakStreak();
+    this.cancelAim();
+    if (this.state !== 'aim') {
+      if (this.river) this.river.releaseItems();
+      this.haul = [];
+      this.attachedWeight = 0;
+      this.magnet.visible = false;
+      this.magnet.inWater = false;
+      this.ui.setPull('hidden');
+      this.ui.setWeight(0, this.ropeCapacity, false);
+    }
+    this.walkDir = 0;
+    this.state = 'zgrabbed';
+    const rate = Math.max(1, Math.round(this.coins * 0.02));
+    z.grab = { t: 15, total: 15, rate, acc: 0, lost: 0, bubbleT: 0 };
+    this.shake = 0.5;
+    if (s) {
+      this.addText(s.playerX, s.bankY - 92, 'ОСЬМИНОГ СХВАТИЛ!', '#ff7a63', 19, 2.2);
+      this.addSplash(s.playerX, s.waterY, 1.2);
+    }
+    this.ui.toast('Осьминог утащил тебя под воду на 15 секунд — монеты исчезают!', 3200);
+    this.audio.fail();
+    this.haptic('error');
+    if (this.ui) this.ui.updateWalk();
+  }
+
+  /** Сбросить улов в воду (акула, скат). */
+  zanzibarDropHaul(msg, toast) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (z) this.zanzibarBreakStreak();
+    if (this.river) this.river.releaseItems();
+    this.haul = [];
+    this.attachedWeight = 0;
+    if (z) z.autoPullT = 0;
+    this.ui.setWeight(0, this.ropeCapacity, true);
+    if (s) {
+      const mx = this.magnet.x || s.shoreX + 80;
+      this.addText(mx, s.waterY - 34, msg || 'УЛОВ СБРОШЕН!', '#ff7a63', 16, 2);
+      this.addSplash(mx, s.waterY, 0.6);
+    }
+    if (toast) this.ui.toast(toast, 2600);
+    this.audio.fail();
+    this.haptic('error');
+  }
+
+  /** Очередная морская встреча: дельфин, скат, осьминог, кит, акула или пираты. */
+  spawnZanzibarEncounter() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !s) return;
+    if (!z.encBag || !z.encBag.length) {
+      z.encBag = ['dolphin', 'ray', 'octopus', 'whale', 'pirates', 'shark'];
+    }
+    const kind = z.encBag.shift();
+    const wl = s.waterY;
+    if (kind === 'dolphin') {
+      const x = s.shoreX + s.waterW * (0.42 + Math.random() * 0.25);
+      z.enc = {
+        kind,
+        t: 0,
+        dur: 9,
+        x,
+        dir: Math.random() < 0.5 ? 1 : -1,
+        speed: 44,
+        pats: 0,
+        angry: false,
+        leaving: false,
+        leaveT: 0,
+        phase: Math.random() * 6,
+      };
+      this.ui.toast('Дельфин! Погладь его — нажми 3 раза', 2400);
+      this.addText(x, wl - 64, 'ДЕЛЬФИН', '#8fe3ff', 15, 1.6);
+    } else if (kind === 'ray') {
+      const x = s.shoreX + s.waterW * (0.35 + Math.random() * 0.3);
+      z.enc = {
+        kind,
+        t: 0,
+        dur: 10,
+        x,
+        dir: Math.random() < 0.5 ? 1 : -1,
+        speed: 82,
+        zapped: false,
+        fleeing: false,
+        leaving: false,
+        leaveT: 0,
+      };
+      this.ui.toast('Скат в воде! Не подпускай к нему магнит или попади по скату', 2600);
+      this.addText(x, wl + 20, 'СКАТ', '#a8e8ff', 14, 1.4);
+    } else if (kind === 'octopus') {
+      const x = s.shoreX + 34;
+      z.enc = { kind, t: 0, dur: 4.2, x, y: wl };
+      this.ui.toast('Осьминог вылезает из воды! Отойди влево как можно дальше ◀', 3000);
+      this.addText(x - 20, wl - 70, 'ОСЬМИНОГ!', '#ff8a6a', 17, 1.8);
+    } else if (kind === 'whale') {
+      const x = s.shoreX + s.waterW * (0.5 + Math.random() * 0.2);
+      z.enc = {
+        kind,
+        t: 0,
+        dur: 9,
+        x,
+        dir: -1,
+        speed: 32,
+        fleeing: false,
+        leaveT: 0,
+        knocked: false,
+        spouting: false,
+      };
+      this.ui.toast('Кит! Фонтан сбивает магнит — попади в кита', 2600);
+      this.addText(x, wl - 80, 'КИТ', '#9fc8ff', 16, 1.6);
+    } else if (kind === 'shark') {
+      const x = s.shoreX + s.waterW * (0.6 + Math.random() * 0.2);
+      z.enc = {
+        kind,
+        t: 0,
+        dur: 10,
+        x,
+        dir: -1,
+        speed: 105,
+        bit: false,
+        fleeing: false,
+        leaving: false,
+        leaveT: 0,
+      };
+      this.ui.toast('Акула в воде! Попади в неё магнитом', 2400);
+      this.addText(x, wl - 52, 'АКУЛА', '#d8dde6', 15, 1.5);
+    } else if (kind === 'pirates') {
+      z.pirateSpawns += 1;
+      z.pirates.push({
+        x: s.worldW + 70,
+        dir: -1,
+        speed: 100,
+        t: 0,
+        boomT: 0,
+        loot: 0,
+        hit: false,
+        raiding: false,
+        raided: false,
+        raidT: 0,
+        fleeing: false,
+      });
+      z.enc = { kind: 'pirates', t: 0, dur: 30 };
+      this.ui.toast('Пиратская лодка! Попади магнитом, иначе пираты высадятся и ограбят на 1000 монет', 3000);
+    }
+  }
+
+  endZanzibarEncounter(gap = null) {
+    const z = this.zanzibar;
+    if (!z) return;
+    z.enc = null;
+    z.encGap = gap == null ? 4.5 + Math.random() * 3 : gap;
+  }
+
+  updateZanzibarEncounter(dt) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    const e = z.enc;
+    if (!e || !s) return;
+    const wl = s.waterY;
+    e.t += dt;
+    const minC = s.shoreX + 80;
+    const maxC = s.worldW - 80;
+    const midX = s.shoreX + s.waterW * 0.5;
+
+    if (e.kind === 'dolphin') {
+      if (e.leaving) {
+        e.leaveT += dt;
+        e.x += e.dir * 190 * dt;
+        if (e.leaveT >= 1.4) this.endZanzibarEncounter();
+      } else {
+        e.x += e.dir * e.speed * dt;
+        if (e.x < minC + 20) {
+          e.x = minC + 20;
+          e.dir = 1;
+        } else if (e.x > maxC - 20) {
+          e.x = maxC - 20;
+          e.dir = -1;
+        }
+        if (e.t >= e.dur) {
+          e.leaving = true;
+          e.leaveT = 0;
+          e.dir = e.x < midX ? -1 : 1;
+        }
+      }
+      return;
+    }
+
+    if (e.kind === 'ray' || e.kind === 'shark') {
+      if (e.fleeing || e.leaving) {
+        e.leaveT += dt;
+        e.x += e.dir * 240 * dt;
+        if (e.leaveT >= 1.1) this.endZanzibarEncounter();
+      } else {
+        e.x += e.dir * e.speed * dt;
+        if (e.x < minC) {
+          e.x = minC;
+          e.dir = 1;
+        } else if (e.x > maxC) {
+          e.x = maxC;
+          e.dir = -1;
+        }
+        if (e.t >= e.dur) {
+          e.fleeing = true;
+          e.leaving = true;
+          e.leaveT = 0;
+          e.dir = e.x < midX ? -1 : 1;
+        }
+      }
+      return;
+    }
+
+    if (e.kind === 'octopus') {
+      if (e.t >= e.dur) {
+        const px = s.playerX;
+        // Осьминог хватает только на морской стороне моста и не достаёт того, кто на судне.
+        const onVessel = this.aboard && !!this.vessel;
+        const onSeaSide = px > s.shoreX;
+        if (!onVessel && onSeaSide && px > e.x - 135) {
+          this.endZanzibarEncounter(8 + Math.random() * 4);
+          this.zanzibarGrabPlayer();
+        } else {
+          z.octoDodged += 1;
+          z.seaRepelled += 1;
+          const bonus = 100;
+          this.coins += bonus;
+          z.score += bonus;
+          this.save();
+          this.ui.updateMoney(this.coins);
+          this.addText(px, s.bankY - 60, 'УСПЕЛ! +100', '#8affa8', 16, 1.8);
+          this.ui.toast(
+            onVessel
+              ? 'Осьминог не достал: ты на судне'
+              : 'Осьминог промахнулся! Ты успел отойти',
+            2200
+          );
+          this.audio.buy();
+          this.endZanzibarEncounter();
+        }
+      }
+      return;
+    }
+
+    if (e.kind === 'whale') {
+      if (e.fleeing) {
+        e.leaveT += dt;
+        e.x += e.dir * 130 * dt;
+        e.spouting = false;
+        if (e.leaveT >= 1.5) this.endZanzibarEncounter();
+      } else {
+        e.x += e.dir * e.speed * dt;
+        if (e.x < s.shoreX + 220) e.dir = 1;
+        else if (e.x > s.worldW - 190) e.dir = -1;
+        const cyc = e.t % 6.5;
+        e.spouting = e.t < e.dur - 0.8 && cyc < 4.2;
+        if (!e.spouting) e.knocked = false;
+        if (e.t >= e.dur) {
+          e.fleeing = true;
+          e.leaveT = 0;
+          e.dir = e.x < midX ? -1 : 1;
+        }
+      }
+      return;
+    }
+
+    if (e.kind === 'pirates') {
+      if (!z.pirates.length) this.endZanzibarEncounter(3.5 + Math.random() * 2.5);
+      return;
+    }
+  }
+
+  /** Попадание магнитом по морским зверям и пиратским лодкам. */
+  zanzibarMagnetChecks() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !s || !z.active || z.grab) return;
+    const m = this.magnet;
+    if (!m || !m.visible) return;
+    const wl = s.waterY;
+    const st = this.state;
+    const inWater =
+      st === 'sinking' ||
+      st === 'bottom' ||
+      st === 'retrieving' ||
+      st === 'straining' ||
+      st === 'snagged';
+    const nearSurface = st === 'flying' && m.y > wl - 70;
+    const deep = st === 'bottom' || st === 'retrieving' || st === 'straining';
+    const e = z.enc;
+    const midX = s.shoreX + s.waterW * 0.5;
+
+    // Сундук мертвеца на дне: первый удар открывает, следующие достают лут.
+    if (st === 'bottom' || st === 'retrieving') this.zanzibarChestCheck(m, st);
+
+    // Кит: струя фонтана сбивает магнит в полёте.
+    if (e && e.kind === 'whale' && st === 'flying' && e.spouting && !e.knocked && this.flight) {
+      const jx = e.x + 58;
+      if (Math.abs(m.x - jx) < 34 && this.flight.to.x > jx - 34) {
+        e.knocked = true;
+        const tx = clamp(jx - 44, s.shoreX + 20, s.worldW - 26);
+        this.flight = {
+          from: { x: m.x, y: m.y },
+          to: { x: tx, y: wl },
+          curve: this.buildParabola(m.x, m.y, tx, wl, 24),
+          t: 0,
+          dur: 0.24,
+        };
+        this.addText(jx, wl - 170, 'СБИТО ФОНТАНОМ!', '#bfeaff', 17, 1.9);
+        this.addSplash(jx, wl, 0.8);
+        this.audio.plop();
+        this.haptic('error');
+        return;
+      }
+    }
+
+    if (e) {
+      // Дельфин: попадание магнитом злит его, клады уплывают дальше от берега.
+      if (e.kind === 'dolphin' && !e.leaving && !e.angry && (nearSurface || inWater)) {
+        if (Math.abs(m.x - e.x) < 55 && m.y > wl - 60) {
+          e.angry = true;
+          e.leaving = true;
+          e.leaveT = 0;
+          e.dir = e.x < midX ? -1 : 1;
+          const moved = this.river.dragTreasures(150, s.shoreX + 40, s.worldW - 70);
+          this.addText(e.x, wl - 70, 'ДЕЛЬФИН ЗЛИТСЯ!', '#ff9b7a', 17, 2);
+          this.ui.toast(
+            moved > 0
+              ? 'Дельфин разозлился и утащил клады дальше от берега!'
+              : 'Дельфин разозлился и уплыл!',
+            2800
+          );
+          this.audio.fail();
+          this.haptic('error');
+          return;
+        }
+      }
+
+      // Осьминог: магнит прогоняет его.
+      if (e.kind === 'octopus' && (nearSurface || inWater)) {
+        if (Math.abs(m.x - e.x) < 90 && m.y > wl - 70) {
+          this.zanzibarRepelEncounter('octopus');
+          return;
+        }
+      }
+
+      // Скат: прямое попадание прогоняет, иначе бьёт током и сбрасывает находки.
+      if (e.kind === 'ray' && !e.fleeing && inWater) {
+        const ry = wl + 58;
+        if (Math.hypot(m.x - e.x, m.y - ry) < 58) {
+          this.zanzibarRepelEncounter('ray');
+          return;
+        }
+        if (deep && !e.zapped && Math.abs(m.x - e.x) < 120) {
+          e.zapped = true;
+          this.zanzibarZapRay();
+          return;
+        }
+      }
+
+      // Акула: попадание прогоняет, иначе вырывает улов.
+      if (e.kind === 'shark' && !e.fleeing && inWater) {
+        const sy = wl + 84;
+        if (Math.hypot(m.x - e.x, m.y - sy) < 64) {
+          this.zanzibarRepelEncounter('shark');
+          return;
+        }
+        if (deep && !e.bit && Math.abs(m.x - e.x) < 105) {
+          e.bit = true;
+          e.fleeing = true;
+          e.leaving = true;
+          e.leaveT = 0;
+          e.dir = e.x < midX ? -1 : 1;
+          this.zanzibarDropHaul('АКУЛА!', 'Акула вырвала улов — находки упали обратно в воду!');
+          return;
+        }
+      }
+
+      // Кит: попадание магнитом прогоняет его.
+      if (e.kind === 'whale' && !e.fleeing && (nearSurface || inWater)) {
+        if (Math.abs(m.x - e.x) < 88 && m.y > wl - 20) {
+          this.zanzibarRepelEncounter('whale');
+          return;
+        }
+      }
+    }
+
+    // Пиратские лодки: попадание магнитом взрывает лодку.
+    for (const p of z.pirates) {
+      if (p.hit || p.fleeing || p.raided) continue;
+      if (Math.abs(m.x - p.x) < 74 && m.y > wl - 120 && m.y < wl + 30) {
+        this.zanzibarSinkPirate(p);
+        return;
+      }
+    }
+  }
+
+  /** Точка большого сундука мертвеца на дне. */
+  zanzibarChestPos() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !z.chest || !s) return null;
+    return {
+      x: s.shoreX + s.waterW * z.chest.frac,
+      y: s.bedY,
+      w: 152,
+      h: 58,
+    };
+  }
+
+  /** Магнит попал в сундук мертвеца: открывает его или вытаскивает лут. */
+  zanzibarChestCheck(m, st) {
+    const z = this.zanzibar;
+    const c = z && z.chest;
+    if (!c || c.closed) return;
+    const p = this.zanzibarChestPos();
+    if (!p) return;
+    const inside = st === 'bottom' || st === 'retrieving';
+    const half = c.open && c.pool > 0 ? 50 : 76;
+    const boxTop = p.y - (c.open ? 108 : 124);
+    const inChest = inside && Math.abs(m.x - p.x) < half && m.y > boxTop && m.y < p.y + 10;
+    if (!inChest) {
+      c.touched = false;
+      return;
+    }
+    if (c.touched || c.cool > 0) return;
+    c.touched = true;
+    if (!c.open) {
+      this.openZanzibarChest();
+    } else if (c.pool > 0) {
+      this.lootZanzibarChest();
+    } else {
+      c.cool = 0.8;
+      this.ui.toast('Сундук мертвеца пуст — всё пиратское золото уже вытащено', 2000);
+    }
+  }
+
+  /** Первый удар магнитом по сундуку: крышка открывается, внутри гора монет. */
+  openZanzibarChest() {
+    const z = this.zanzibar;
+    const c = z && z.chest;
+    const p = this.zanzibarChestPos();
+    if (!c || !p || c.open || c.closed) return;
+    c.open = true;
+    c.cool = 0.9;
+    const take = Math.min(c.pool, 1200);
+    c.pool -= take;
+    z.chestLoot += take;
+    z.chestDips += 1;
+    z.score += take;
+    this.coins += take;
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.addSparks(p.x, p.y - 96, 26, '#ffd257');
+    this.addBubble(p.x - 20, p.y - 120);
+    this.addBubble(p.x + 26, p.y - 132);
+    this.addText(p.x, p.y - 156, `СУНДУК ОТКРЫТ! +${take}`, '#ffe08a', 19, 2.4);
+    this.shake = Math.max(this.shake, 0.45);
+    this.ui.toast(
+      `Сундук мертвеца открыт! Внутри ещё ${c.pool} монет пиратов — загляни магнитом внутрь`,
+      3200
+    );
+    this.audio.clank(2);
+    this.audio.buy();
+    this.haptic('success');
+  }
+
+  /** Магнит снова нырнул в открытый сундук: вытаскивает порцию пиратского лута. */
+  lootZanzibarChest() {
+    const z = this.zanzibar;
+    const c = z && z.chest;
+    const p = this.zanzibarChestPos();
+    if (!c || !p || !c.open || c.closed || c.pool <= 0) return;
+    const take = Math.min(c.pool, 400 + Math.floor(Math.random() * 5) * 100);
+    c.pool -= take;
+    c.cool = 1.1;
+    z.chestLoot += take;
+    z.chestDips += 1;
+    z.score += take;
+    this.coins += take;
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.addSparks(p.x, p.y - 84, 18 + Math.floor(take / 100), '#ffd257');
+    this.addBubble(p.x + (Math.random() - 0.5) * 40, p.y - 108);
+    this.addText(p.x, p.y - 156, `ИЗ СУНДУКА +${take}`, '#ffe08a', 17, 2.1);
+    this.audio.buy();
+    this.haptic('success');
+    if (c.pool <= 0) {
+      this.ui.toast('Сундук мертвеца пуст — всё награбленное пиратами золото твоё!', 3000);
+    } else {
+      this.ui.toast(`Из сундука вытащено +${take} монет. Внутри осталось ${c.pool}`, 2200);
+    }
+  }
+
+  /** За 65 секунд до конца сундук захлопывается перед штормом. */
+  closeZanzibarChest() {
+    const z = this.zanzibar;
+    const c = z && z.chest;
+    if (!c || c.closed) return;
+    c.closed = true;
+    c.open = false;
+    const p = this.zanzibarChestPos();
+    if (p) {
+      this.addText(p.x, p.y - 156, 'СУНДУК ЗАХЛОПНУЛСЯ!', '#cfeaff', 18, 2.4);
+      this.addBubble(p.x, p.y - 120);
+    }
+    this.ui.toast('Сундук мертвеца закрылся! Скоро начнётся шторм с молниями', 2800);
+    this.audio.creak();
+  }
+
+  /** Попадание магнитом по зверю: зверь уходит, герой получает награду. */
+  zanzibarRepelEncounter(kind) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    const e = z && z.enc;
+    if (!e || e.kind !== kind) return;
+    const bonus =
+      kind === 'octopus' ? 200 : kind === 'ray' ? 150 : kind === 'shark' ? 200 : kind === 'whale' ? 250 : 100;
+    const label =
+      kind === 'octopus'
+        ? 'ОСЬМИНОГ УШЁЛ'
+        : kind === 'ray'
+        ? 'СКАТ УПЛЫЛ'
+        : kind === 'shark'
+        ? 'АКУЛА УПЛЫЛА'
+        : kind === 'whale'
+        ? 'КИТ УПЛЫЛ'
+        : 'ЗВЕРЬ УШЁЛ';
+    z.seaRepelled += 1;
+    z.score += bonus;
+    this.coins += bonus;
+    this.save();
+    this.ui.updateMoney(this.coins);
+    const midX = s ? s.shoreX + s.waterW * 0.5 : 0;
+    if (s) {
+      this.addSparks(e.x, s.waterY - 10, 18, '#ffd257');
+      this.addText(e.x, s.waterY - 60, `${label} +${bonus}`, '#8affa8', 15, 1.8);
+    }
+    this.ui.toast(`${label}: +${bonus} монет`, 2000);
+    this.audio.buy();
+    this.haptic('success');
+    if (kind === 'octopus') {
+      this.endZanzibarEncounter();
+    } else {
+      e.fleeing = true;
+      e.leaving = true;
+      e.leaveT = 0;
+      e.dir = e.x < midX ? -1 : 1;
+    }
+  }
+
+  /** Скат бьёт током: находки сбрасываются в воду. */
+  zanzibarZapRay() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    const e = z && z.enc;
+    if (!e) return;
+    e.zapped = true;
+    e.fleeing = true;
+    e.leaving = true;
+    e.leaveT = 0;
+    e.dir = s && e.x < s.shoreX + s.waterW * 0.5 ? -1 : 1;
+    if (s) {
+      this.addSparks(e.x, s.waterY + 40, 22, '#9fe8ff');
+      this.addSplash(e.x, s.waterY, 0.7);
+      this.addText(e.x, s.waterY - 40, 'ТОК!', '#9fe8ff', 18, 1.8);
+    }
+    this.zanzibarDropHaul('ТОК! УЛОВ СБРОШЕН!', 'Скат ударил током — находки упали обратно в воду!');
+  }
+
+  /** Взрыв пиратской лодки от попадания магнитом. */
+  zanzibarSinkPirate(p) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!p || p.hit) return;
+    p.hit = true;
+    p.boomT = 0.9;
+    const loot = 350 + Math.floor(Math.random() * 5) * 100;
+    p.loot = loot;
+    z.piratesSunk += 1;
+    z.pirateLoot += loot;
+    z.score += loot;
+    this.coins += loot;
+    this.save();
+    this.ui.updateMoney(this.coins);
+    const wl = s ? s.waterY : 0;
+    this.addSparks(p.x, wl - 24, 34, '#ffd257');
+    this.addText(p.x, wl - 70, `БУМ! +${loot}`, '#ffe08a', 19, 2.2);
+    this.shake = 0.7;
+    this.ui.toast(`Пиратская лодка взорвана! Из обломков высыпался лут: +${loot} монет`, 2600);
+    this.audio.buy();
+    this.haptic('success');
+  }
+
+  /** Пираты высадились на мост: грабят героя на 1000 монет. */
+  zanzibarPiratesRaid(p) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !z.active) return;
+    const loss = Math.min(this.coins, 1000);
+    this.coins -= loss;
+    z.robbed += loss;
+    z.piratesRobbed = (z.piratesRobbed || 0) + 1;
+    z.score = Math.max(0, z.score - loss);
+    this.zanzibarBreakStreak();
+    this.save();
+    this.ui.updateMoney(this.coins);
+    if (s) {
+      this.addText(p ? p.x : s.shoreX, s.waterY - 86, `ОГРАБЛЕН! −${loss}`, '#ff7a63', 19, 2.2);
+      this.addSparks(s.shoreX + 6, s.bankY - 60, 12, '#ffd257');
+    }
+    this.shake = Math.max(this.shake, 0.7);
+    this.ui.toast(`Пираты высадились на мост и ограбили тебя на ${loss} монет!`, 3200);
+    this.audio.fail();
+    this.haptic('error');
+  }
+
+  /** Последняя минута: над Занзибаром собирается шторм. */
+  startZanzibarStorm() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || z.storm) return;
+    z.storm = true;
+    z.stormNext = 2.4;
+    z.bolt = null;
+    if (s) this.addText(s.playerX, s.bankY - 120, 'ШТОРМ!', '#cfeaff', 21, 2.2);
+    this.ui.toast('⚡ ШТОРМ! Последняя минута: веди магнит под удар молнии', 3200);
+    this.audio.creak();
+    this.haptic('heavy');
+  }
+
+  /** Молнии шторма: сначала мишень на воде, через 1.35 с — удар. */
+  updateZanzibarStorm(dt) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !s) return;
+    if (z.bolt) {
+      z.bolt.t += dt;
+      if (!z.bolt.struck && z.bolt.t >= z.bolt.warn) this.zanzibarLightningStrike(z.bolt);
+      if (z.bolt.t >= z.bolt.warn + 0.6) z.bolt = null;
+      return;
+    }
+    z.stormNext -= dt;
+    if (z.stormNext <= 0 && z.timeLeft > 3.5) {
+      const span = Math.max(60, s.waterW - 150);
+      z.bolt = {
+        x: s.shoreX + 80 + Math.random() * span,
+        t: 0,
+        warn: 1.35,
+        struck: false,
+        hit: false,
+        seed: Math.random(),
+      };
+      z.stormNext = 3.4 + Math.random() * 2.2;
+    }
+  }
+
+  /** Удар молнии: если магнит в воде под мишенью — заряд и награда. */
+  zanzibarLightningStrike(b) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    const m = this.magnet;
+    if (!z || !s || !b) return;
+    b.struck = true;
+    this.shake = Math.max(this.shake, 0.6);
+    this.addSplash(b.x, s.waterY, 0.9);
+    this.addSparks(b.x, s.waterY - 8, 20, '#fff3b0');
+    this.audio.thunder();
+    const st = this.state;
+    const inWater =
+      !!m &&
+      m.visible &&
+      (st === 'sinking' ||
+        st === 'bottom' ||
+        st === 'retrieving' ||
+        st === 'straining' ||
+        st === 'snagged' ||
+        (st === 'flying' && m.y > s.waterY - 50));
+    if (inWater && Math.abs(m.x - b.x) < 62) {
+      b.hit = true;
+      z.lightning += 1;
+      const bonus = 300;
+      z.score += bonus;
+      this.coins += bonus;
+      z.feverT = Math.max(z.feverT, 9);
+      z.autoPullT = 0;
+      this.save();
+      this.ui.updateMoney(this.coins);
+      this.addText(b.x, s.waterY - 88, `МОЛНИЯ В МАГНИТ! +${bonus}`, '#fff3a0', 19, 2.3);
+      this.ui.toast('⚡ Молния зарядила магнит: +300 монет и Лихорадка на 9 секунд!', 3000);
+      this.audio.buy();
+      this.haptic('success');
+    } else {
+      this.addText(b.x, s.waterY - 34, 'ГРОМ!', '#cfeaff', 15, 1.2);
+      this.haptic('light');
+    }
+  }
+
+  /** Краб перекусил верёвку: улов уходит обратно в воду. */
+  crabBite() {
+    const z = this.zanzibar;
+    if (!z || !z.active) return;
+    this.zanzibarBreakStreak();
+    const had =
+      this.haul.length > 0 &&
+      (this.state === 'bottom' || this.state === 'retrieving' || this.state === 'straining');
+    if (had) {
+      this.river.releaseItems();
+      this.haul = [];
+      this.attachedWeight = 0;
+      z.autoPullT = 0;
+      this.ui.setWeight(0, this.ropeCapacity, true);
+      const s = this.scene;
+      if (s) {
+        this.addText(s.playerX + 40, s.bankY - 10, 'УЛОВ СОРВАЛСЯ!', '#ff7a63', 16, 2);
+        this.addSplash(s.shoreX + 10, s.waterY, 0.5);
+      }
+      this.ui.toast('Краб перекусил верёвку — добыча ушла обратно в воду!', 2500);
+    } else {
+      this.ui.toast('Краб пробежал мимо — не зевай в следующий раз', 1800);
+    }
+    this.audio.fail();
+    this.haptic('error');
+  }
+
+  /** Нажатие на краба или дельфина. Возвращает true, если попал. */
+  tapZanzibar(x, y) {
+    if (!this.isZanzibar || !this.zanzibar || !this.zanzibar.active) return false;
+    if (this.state === 'zgrabbed') return false;
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!s) return false;
+
+    // Дельфин: три касания — погладили, и он уплывает.
+    const e = z.enc;
+    if (e && e.kind === 'dolphin' && !e.leaving && !e.angry) {
+      if (Math.abs(x - e.x) < 58 && y > s.waterY - 78 && y < s.waterY + 34) {
+        e.pats += 1;
+        this.addSparks(e.x, s.waterY - 24, 8, '#ffb8d8');
+        if (e.pats >= 3) {
+          e.leaving = true;
+          e.leaveT = 0;
+          e.dir = e.x < s.shoreX + s.waterW * 0.5 ? -1 : 1;
+          z.dolphinsPetted += 1;
+          z.seaRepelled += 1;
+          const bonus = 200;
+          z.score += bonus;
+          this.coins += bonus;
+          this.save();
+          this.ui.updateMoney(this.coins);
+          this.addText(e.x, s.waterY - 64, 'ДЕЛЬФИН ДОВОЛЕН +200', '#8affa8', 15, 1.9);
+          this.ui.toast('Дельфин доволен и уплыл! +200 монет', 2200);
+          this.audio.buy();
+          this.haptic('success');
+        } else {
+          this.addText(e.x, s.waterY - 64, `ГЛАДИМ ${e.pats}/3`, '#ffd0e4', 14, 1.3);
+          this.audio.plop();
+        }
+        return true;
+      }
+    }
+
+    const c = z.crab;
+    if (c && c.state !== 'flee') {
+      if (Math.abs(x - c.x) < 52 && Math.abs(y - (c.y - 8)) < 48) {
+        c.state = 'flee';
+        c.t = 0;
+        c.life = 0.6;
+        c.dir = x < c.x ? -1 : 1;
+        if (c.dir === 0) c.dir = 1;
+        z.crabsRepelled += 1;
+        const bonus = 150;
+        this.coins += bonus;
+        z.score += bonus;
+        this.save();
+        this.ui.updateMoney(this.coins);
+        this.addText(c.x, c.y - 34, 'ОТБРОШЕН +150', '#8affa8', 15, 1.6);
+        this.addSparks(c.x, c.y - 12, 12, '#ffd257');
+        this.audio.buy();
+        this.haptic('success');
+        return true;
+      }
+    }
+
+    return false;
   }
 
   // =========================================================================
@@ -1440,6 +2615,20 @@ export class Game {
       this.boat = false;
       this.aboard = false;
     }
+    if (locId === 'zanzibar') {
+      // Для проверки уровня: магнит побольше, капроновая верёвка и перчатки.
+      // Режим «демо» уже даёт N52 и стальной трос — их не понижаем.
+      this.ownedGear.add('gear_gloves');
+      if (this.ownedMagnets.size <= 1) {
+        this.ownedMagnets.add('magnet_neodym35');
+        this.loadout.magnetId = 'magnet_neodym35';
+      }
+      if (this.ownedRopes.size <= 1) {
+        this.ownedRopes.add('rope_nylon');
+        this.loadout.ropeId = 'rope_nylon';
+      }
+      this.player.setLoadout(magnetDef(this.loadout.magnetId), ropeDef(this.loadout.ropeId));
+    }
     if (locId) {
       const def = locationDef(locId);
       this.unlocked.add(def.id);
@@ -1459,7 +2648,18 @@ export class Game {
 
   /** После ребуса можно ходить по мосту туда-сюда. */
   get canWalk() {
-    return this.location.id === 'amsterdam' && this.quest.crossed && !this.aboard;
+    if (this.location.id === 'amsterdam' && this.quest.crossed && !this.aboard) return true;
+    if (this.isZanzibar && this.zanzibar && this.zanzibar.active && !this.aboard) {
+      return [
+        'aim',
+        'flying',
+        'sinking',
+        'bottom',
+        'retrieving',
+        'straining',
+      ].includes(this.state);
+    }
+    return false;
   }
 
   foodKnown(id) {
@@ -1903,6 +3103,7 @@ export class Game {
   toMap() {
     this.waterLevelId = null;
     this.cancelAim();
+    this.stopZanzibarRound();
     this.state = 'map';
     this.magnet.visible = false;
     this.ropeBroken = false;
@@ -1948,7 +3149,11 @@ export class Game {
         ? waterY + (worldH * WORLD.bedLine - waterY) * 0.68
         : worldH * WORLD.bedLine;
     const bankY = waterY - 14;
-    const shoreX = clamp(worldW * WORLD.shoreFrac, WORLD.shoreMin, WORLD.shoreMax);
+    // Занзибар: берег шире, по нему идёт длинный мост — есть куда отойти.
+    const shoreX =
+      this.location.id === 'zanzibar'
+        ? clamp(worldW * 0.24, 220, 360)
+        : clamp(worldW * WORLD.shoreFrac, WORLD.shoreMin, WORLD.shoreMax);
     const playerX = Math.max(46, shoreX - 46);
     const waterW = Math.max(130, worldW - shoreX - 20);
 
@@ -1973,6 +3178,12 @@ export class Game {
       this.scene.waterRight = this.lakeBeachEdge();
     }
 
+    if (this.zanzibar) {
+      this.zanzibar.baseWaterY = this.scene.waterY;
+      if (this.zanzibar.active) {
+        this.scene.waterY = this.zanzibar.baseWaterY - this.zanzibar.tide * 62;
+      }
+    }
     this.applyLocationGeometry();
 
     if (!this.river) {
@@ -2004,6 +3215,16 @@ export class Game {
     const s = this.scene;
     if (!s) return;
     s.jumpLift = 0;
+
+    // Ширина берега зависит от локации: на Занзибаре длинный мост.
+    const shoreX =
+      this.location.id === 'zanzibar'
+        ? clamp(s.worldW * 0.24, 220, 360)
+        : clamp(s.worldW * WORLD.shoreFrac, WORLD.shoreMin, WORLD.shoreMax);
+    if (Math.abs(s.shoreX - shoreX) > 0.01) {
+      s.shoreX = shoreX;
+      s.waterW = Math.max(130, s.worldW - shoreX - 20);
+    }
 
     if (this.isLake) {
       const l = this.lake;
@@ -2071,6 +3292,18 @@ export class Game {
       }
       s.feetY = s.bankY;
       s.handX = s.playerX + s.facing * 26;
+      s.handY = s.bankY - 62;
+    } else if (this.isZanzibar && this.zanzibar) {
+      s.mode = 'shore';
+      const defX = Math.max(46, s.shoreX - 46);
+      s.playerX = clamp(
+        this.zanzibar.playerX != null ? this.zanzibar.playerX : defX,
+        20,
+        s.shoreX + 280
+      );
+      s.facing = 1;
+      s.feetY = s.bankY;
+      s.handX = s.playerX + 26;
       s.handY = s.bankY - 62;
     } else {
       s.mode = 'shore';
@@ -2666,6 +3899,7 @@ export class Game {
   /** Выход с карты в локацию: новая погода, свежие клады на дне. */
   enterLocation() {
     if (this.waterLevelId && this.waterLevelId !== this.locationId) this.waterLevelId = null;
+    this.stopZanzibarRound();
     this.rollWeather();
     this.refillTreasures(this.locationId);
     this.state = 'menu';
@@ -2837,7 +4071,8 @@ export class Game {
   }
 
   radiusPx() {
-    return (this.player.magnet.radius / 1.5) * this.scene.waterW * WORLD.radiusScale;
+    const base = (this.player.magnet.radius / 1.5) * this.scene.waterW * WORLD.radiusScale;
+    return this.zanzibarFeverActive ? base * 2.2 : base;
   }
 
   // =========================================================================
@@ -2883,6 +4118,13 @@ export class Game {
         this.dive.pin = 1;
         e.preventDefault();
         return;
+      }
+      if (this.isZanzibar) {
+        const p = toWorld(e);
+        if (this.tapZanzibar(p.x, p.y)) {
+          e.preventDefault();
+          return;
+        }
       }
       if (this.state !== 'aim' || this.isReading) return;
       if (this.location.id === 'egypt') {
@@ -2999,6 +4241,10 @@ export class Game {
 
   startCast() {
     this.cancelAim();
+    if (this.isZanzibar) {
+      if (!this.zanzibar || !this.zanzibar.active) this.startZanzibarRound();
+      this.zanzibar.casts += 1;
+    }
     if (this.river) this.river.luck = this.luckBoost;
     if (this.isReading) {
       this.ui.toast(`Читаешь книгу: ещё ${Math.ceil(this.readingT)} сек.`, 2000);
@@ -3470,6 +4716,10 @@ export class Game {
       this.haptic('error');
     }
 
+    if (this.isZanzibar && this.zanzibarFeverActive && this.haul.length && !this.snagged) {
+      this.zanzibar.autoPullT = 0.35;
+    }
+
     if (this.haul.length) {
       this.audio.clank(this.haul.length);
       this.haptic('light');
@@ -3501,6 +4751,12 @@ export class Game {
 
     if (this.snagged) {
       this.pullSnag();
+      return;
+    }
+
+    // «Лихорадка» Занзибара: груз вытаскивается мгновенно.
+    if (this.zanzibarFeverActive) {
+      this.beginRetrieve();
       return;
     }
 
@@ -3587,7 +4843,9 @@ export class Game {
   beginRetrieve() {
     this.state = 'retrieving';
     this.retrieveT = 0;
-    this.retrieveDur = WORLD.pullBaseTime / this.player.rope.pullSpeed;
+    this.retrieveDur = this.zanzibarFeverActive
+      ? 0.3
+      : WORLD.pullBaseTime / this.player.rope.pullSpeed;
     this.retrieveFrom = { x: this.magnet.x, y: this.magnet.y };
     this.retrieveTo = { x: this.scene.handX, y: this.scene.handY };
     this.retrieveSplit = false;
@@ -3612,6 +4870,7 @@ export class Game {
 
   /** Магнит навсегда остаётся на коряге, улов теряется. */
   finishSnag() {
+    this.zanzibarBreakStreak();
     const rope = this.player.rope;
     const repair = this.hasGemItem('cap_professional') ? 0 : this.player.magnet.repairCost;
     const cost = Math.min(this.coins, repair);
@@ -4671,6 +5930,7 @@ export class Game {
       price *= 2;
       notes.push('Двойная добыча: монеты удвоены!');
     }
+    if (this.isZanzibar) this.zanzibarOnCast(this.haul, price, weight);
     const note = notes.join(' ');
 
     this.coins += price;
@@ -4908,6 +6168,7 @@ export class Game {
   }
 
   snap() {
+    this.zanzibarBreakStreak();
     const rope = this.player.rope;
     const weight = this.haul.reduce((s, it) => s + it.def.weight, 0);
     const repair = this.hasGemItem('cap_professional') ? 0 : this.player.magnet.repairCost;
@@ -4991,6 +6252,8 @@ export class Game {
       this.updateDive(dt);
       return;
     }
+
+    this.updateZanzibar(dt);
 
     switch (this.state) {
       case 'aim': {
@@ -5161,6 +6424,21 @@ export class Game {
       this.applyLocationGeometry();
       this.magnet.x = this.scene.handX;
       this.magnet.y = this.scene.handY;
+    }
+
+    // Занзибар: герой отходит по пляжу от воды (осьминог, прилив).
+    if (this.walkDir !== 0 && this.isZanzibar && this.zanzibar && this.zanzibar.active) {
+      const z = this.zanzibar;
+      const s = this.scene;
+      if (this.canWalk) {
+        const cur = s.playerX;
+        z.playerX = clamp(cur + this.walkDir * dt * 130, 20, s.shoreX + 280);
+        this.applyLocationGeometry();
+        if (this.state === 'aim') {
+          this.magnet.x = this.scene.handX;
+          this.magnet.y = this.scene.handY;
+        }
+      }
     }
 
     this.updateRestocker(dt);

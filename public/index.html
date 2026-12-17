@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=21" />
+    <link rel="stylesheet" href="styles.css?v=28" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -76,6 +76,21 @@
         </div>
         <div class="heat-track"><b id="heat-fill"></b></div>
         <button id="btn-cool" class="cool-btn" type="button">ОКУНУТЬСЯ</button>
+      </div>
+
+      <!-- ============ прилив Занзибара ============ -->
+      <div id="zanzibar-panel" class="heat-panel zanzibar-panel hidden">
+        <div class="zb-row">
+          <span>⏳ Прилив <b id="zb-time">5:00</b></span>
+          <span>🌊 <b id="zb-tide">0%</b></span>
+          <span>🏆 <b id="zb-score">0</b></span>
+        </div>
+        <div class="heat-track zb-track"><b id="zb-tide-fill"></b></div>
+        <div class="zb-foot">
+          <span id="zb-streak">Ценные подряд: 0/3</span>
+          <span id="zb-fever" class="zb-fever hidden">🔥 ЛИХОРАДКА <b id="zb-fever-time">15</b>с</span>
+        </div>
+        <div id="zb-event" class="zb-event hidden"></div>
       </div>
 
       <div id="reading-banner" class="reading-banner hidden">
@@ -339,6 +354,8 @@
             <div><span class="dim">Вес улова</span><b id="r-weight">0 кг</b></div>
             <div><span class="dim">Выручка</span><b id="r-price">0</b></div>
           </div>
+
+          <div id="r-zanzibar" class="zanzibar-summary hidden"></div>
 
           <p class="tiny center" id="r-gear"></p>
 
@@ -1013,6 +1030,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=21"></script>
+    <script type="module" src="src/main.js?v=28"></script>
   </body>
 </html>

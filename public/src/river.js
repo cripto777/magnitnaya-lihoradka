@@ -10,7 +10,7 @@
 //  Здесь ничего переписывать не нужно: размер и вид берутся из def.
 // ============================================================================
 
-import { FINDS, findDef, locationDef } from './data.js?v=21';
+import { FINDS, findDef, locationDef } from './data.js?v=28';
 
 const M = window.Matter;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -462,6 +462,22 @@ export class River {
       M.Body.setVelocity(item.body, { x: (Math.random() - 0.5) * 1.2, y: 1.5 });
       M.Body.setAngularVelocity(item.body, (Math.random() - 0.5) * 0.12);
     }
+  }
+
+  /** Дельфин утаскивает клады дальше от берега (сдвиг по X). */
+  dragTreasures(dx, minX, maxX) {
+    let moved = 0;
+    for (const item of this.items) {
+      if (item.taken || item.attached) continue;
+      if (!item.def || !item.def.treasure) continue;
+      const x = item.body.position.x;
+      const nx = clamp(x + dx, minX, maxX);
+      if (Math.abs(nx - x) < 1) continue;
+      M.Body.setPosition(item.body, { x: nx, y: item.body.position.y });
+      if (item.homeX != null) item.homeX = nx;
+      moved += 1;
+    }
+    return moved;
   }
 
   /** Улов доставлен на берег — тела больше не нужны. */

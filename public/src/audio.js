@@ -256,6 +256,14 @@ export class AudioKit {
     this.tone({ freq: 1400, to: 320, dur: 0.3, type: 'square', gain: 0.04, delay: 0.01 });
   }
 
+  // Раскат грома в шторм Занзибара.
+  thunder() {
+    this.noise({ dur: 1.5, from: 340, to: 55, gain: 0.3, type: 'lowpass' });
+    this.tone({ freq: 72, to: 36, dur: 1.15, type: 'sine', gain: 0.16 });
+    this.noise({ dur: 0.45, from: 1700, to: 220, gain: 0.13, type: 'bandpass', delay: 0.04 });
+    this.tone({ freq: 1100, to: 300, dur: 0.13, type: 'sawtooth', gain: 0.05, delay: 0.01 });
+  }
+
   success() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, i) =>

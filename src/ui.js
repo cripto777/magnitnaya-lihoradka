@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=21';
+} from './data.js?v=28';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -156,6 +156,8 @@ const LOC_ICONS = {
     '<path d="M4 21V9M4 9c0-2 1.4-2 1.4-4M9 21V7M9 7c0-2 1.4-2 1.4-4M14 21v-9M14 12c0-2 1.4-2 1.4-4M19 21V8" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M2 21h20" stroke="currentColor" stroke-width="1.6"/>',
   maldives:
     '<path d="M12 20v-8M12 12c-3 0-5-1.6-6.4-4M12 12c3 0 5-1.6 6.4-4M12 12c-1.6-2.6-1.2-5.6.4-8M2 20c2 0 2-1.2 4-1.2S8 20 10 20s2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+  zanzibar:
+    '<path d="M9 20V10M9 12c-2.6-.6-4.4-2.6-5-5M9 12c2.6-.6 4.4-2.6 5-5M5 20h9" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="17.5" cy="6" r="2.4" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M2 21c2 0 2-1.2 4-1.2S8 21 10 21s2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2" stroke="currentColor" stroke-width="1.4" fill="none"/>',
 };
 
 function locIcon(id) {
@@ -739,6 +741,16 @@ export class UI {
       heatNote: document.getElementById('heat-note'),
       coolBtn: document.getElementById('btn-cool'),
 
+      zanzibarPanel: document.getElementById('zanzibar-panel'),
+      zbTime: document.getElementById('zb-time'),
+      zbTide: document.getElementById('zb-tide'),
+      zbTideFill: document.getElementById('zb-tide-fill'),
+      zbScore: document.getElementById('zb-score'),
+      zbStreak: document.getElementById('zb-streak'),
+      zbFever: document.getElementById('zb-fever'),
+      zbFeverTime: document.getElementById('zb-fever-time'),
+      zbEvent: document.getElementById('zb-event'),
+
       chest: document.getElementById('screen-chest'),
       chestForm: document.getElementById('chest-form'),
       chestInput: document.getElementById('chest-input'),
@@ -868,6 +880,7 @@ export class UI {
       rPrice: document.getElementById('r-price'),
       rGear: document.getElementById('r-gear'),
       rCoins: document.getElementById('r-coins'),
+      rZanzibar: document.getElementById('r-zanzibar'),
       againBtn: document.getElementById('btn-again'),
       mapBtn: document.getElementById('btn-map'),
 
@@ -1816,6 +1829,42 @@ export class UI {
     const game = this.game;
     const q = game.quest;
 
+    // --- Пляж Занзибара: правила раунда на 5 минут --------------------------
+    if (game.location.id === 'zanzibar') {
+      const stat = game.locationStats.zanzibar || {};
+      const tasks = [
+        {
+          done: false,
+          title: 'Пережить прилив — 5 минут',
+          hint: 'Вода поднимается, течение усиливается и сносит магнит в сторону',
+        },
+        {
+          done: false,
+          title: 'Отбрасывать крабов',
+          hint: 'Краб грызёт верёвку у ног: успей нажать на него, иначе улов сорвётся',
+        },
+        {
+          done: false,
+          title: 'Собрать серию 3/3 ценных находок',
+          hint: 'Три ценных предмета подряд без промахов — магнит раскалится на 15 секунд',
+        },
+        {
+          done: false,
+          title: 'Взрывать пиратские лодки',
+          hint: 'Лодка появляется 1–2 раза за раунд: нажми на неё — из обломков высыплется лут',
+        },
+      ];
+      const rows = questRows(tasks, game.location.id);
+      el.classList.remove('hidden');
+      el.className = 'quest-card open';
+      el.innerHTML = `<div class="quest-head"><b>Правила · Пляж Занзибара</b><span class="quest-count">${
+        stat.bestScore ? `рекорд ${fmtCoins(stat.bestScore)}` : 'новый уровень'
+      }</span></div>
+        <div class="quest-list">${rows}</div>
+        <span class="quest-tail">Раунд идёт 5 минут. Результат — монеты за улов, отбитых крабов и взорванные пиратские лодки. Уровень пока бесплатный: платный доступ включим после проверки.</span>`;
+      return;
+    }
+
     // --- Мальдивы: корабль, сундук, жара и пиратские находки ----------------
     if (game.location.id === 'maldives') {
       const mq = game.maldivesQuest;
@@ -2484,6 +2533,76 @@ export class UI {
     }
   }
 
+  /** Панель раунда Занзибара: таймер прилива, счёт, серия и «Лихорадка». */
+  updateZanzibar() {
+    const panel = this.el.zanzibarPanel;
+    if (!panel) return;
+    const game = this.game;
+    const z = game.zanzibar;
+    const playing =
+      game.isZanzibar &&
+      z &&
+      z.active &&
+      ['aim', 'flying', 'sinking', 'bottom', 'retrieving', 'straining', 'snagged', 'broken', 'ice', 'zgrabbed'].includes(
+        game.state
+      );
+    panel.classList.toggle('hidden', !playing);
+    if (!playing) return;
+    const sec = Math.max(0, Math.ceil(z.timeLeft));
+    if (this.el.zbTime) this.el.zbTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    if (this.el.zbTide) this.el.zbTide.textContent = `${Math.round(z.tide * 100)}%`;
+    if (this.el.zbTideFill) this.el.zbTideFill.style.width = `${Math.round(z.tide * 100)}%`;
+    if (this.el.zbScore) this.el.zbScore.textContent = fmtCoins(Math.round(z.score));
+    if (this.el.zbStreak) this.el.zbStreak.textContent = `Ценные подряд: ${z.streak}/3`;
+    if (this.el.zbFever) {
+      const fever = z.feverT > 0;
+      this.el.zbFever.classList.toggle('hidden', !fever);
+      if (fever && this.el.zbFeverTime) this.el.zbFeverTime.textContent = String(Math.ceil(z.feverT));
+    }
+    if (this.el.zbEvent) {
+      let text = '';
+      let danger = false;
+      const e = z.enc;
+      if (z.grab) {
+        text = `🐙 ОСЬМИНОГ ДЕРЖИТ: ${Math.max(0, Math.ceil(z.grab.t))}с · монеты исчезают`;
+        danger = true;
+      } else if (e) {
+        if (e.kind === 'octopus') {
+          text = `🐙 ОСЬМИНОГ! Отойди влево: ${Math.max(0, Math.ceil(e.dur - e.t))}с`;
+          danger = true;
+        } else if (e.kind === 'ray') text = '⚡ СКАТ в воде: попади по нему магнитом';
+        else if (e.kind === 'dolphin') text = `🐬 Погладь дельфина: ${e.pats}/3`;
+        else if (e.kind === 'whale') text = '🐋 КИТ: фонтан сбивает магнит! Попади в кита';
+        else if (e.kind === 'shark') text = '🦈 АКУЛА в воде: попади магнитом';
+        else if (e.kind === 'pirates') {
+          const raiding = z.pirates.find((p) => p.raiding && !p.raided);
+          const raided = z.pirates.some((p) => p.raided);
+          if (raiding) {
+            text = `🏴‍☠️ ПИРАТЫ ПРИЧАЛИЛИ! Успей попасть: ${Math.max(0, Math.ceil(raiding.raidT))}с`;
+          } else if (raided) {
+            text = '🏴‍☠️ ПИРАТЫ ОГРАБИЛИ: −1000 монет и уходят';
+          } else {
+            text = '🏴‍☠️ ПИРАТЫ! Попади магнитом, иначе ограбят на 1000';
+          }
+          danger = true;
+        }
+      } else if (z.storm) {
+        text = z.bolt
+          ? '⚡ МОЛНИЯ! Веди магнит в мишень на воде'
+          : '🌩 ШТОРМ! Лови молнию магнитом ради награды';
+        danger = !z.bolt;
+      }
+      if (!text && z.chest && !z.chest.closed) {
+        if (!z.chest.open) text = '🧰 СУНДУК МЕРТВЕЦА на дне: попади в него магнитом';
+        else if (z.chest.pool > 0) text = `🧰 СУНДУК ОТКРЫТ: загляни внутрь магнитом · ещё ${z.chest.pool} монет`;
+        else text = '🧰 СУНДУК МЕРТВЕЦА пуст';
+      }
+      this.el.zbEvent.classList.toggle('hidden', !text);
+      this.el.zbEvent.classList.toggle('danger', danger);
+      if (text) this.el.zbEvent.textContent = text;
+    }
+  }
+
   /** Шкала жары на Мальдивах: напоминает нырять каждые две минуты. */
   updateHeat() {
     const panel = this.el.heatPanel;
@@ -2655,8 +2774,23 @@ export class UI {
   updateWalk() {
     if (!this.el.walkWrap) return;
     const game = this.game;
-    const show = game.canWalk && game.state === 'aim';
+    const show = (game.canWalk && game.state === 'aim') || (game.isZanzibar && game.canWalk);
     this.el.walkWrap.classList.toggle('hidden', !show);
+    const zin = game.isZanzibar;
+    const label = this.el.walkWrap.querySelector('.sail-label');
+    if (label) label.textContent = 'МОСТ';
+    if (this.el.walkLeft) {
+      this.el.walkLeft.setAttribute(
+        'aria-label',
+        zin ? 'Идти по мосту влево — дальше от воды' : 'Идти по мосту влево'
+      );
+    }
+    if (this.el.walkRight) {
+      this.el.walkRight.setAttribute(
+        'aria-label',
+        zin ? 'Идти по мосту вправо — к морю' : 'Идти по мосту вправо'
+      );
+    }
   }
 
   // --- экраны -------------------------------------------------------------
@@ -2685,6 +2819,7 @@ export class UI {
     this.updateSail();
     this.updateWalk();
     this.updateHeat();
+    this.updateZanzibar();
   }
 
   showResult(data) {
@@ -2709,6 +2844,7 @@ export class UI {
       spillKind,
       canCross,
       ice,
+      zanzibarRound,
     } = data;
 
     // Сцена и HUD остаются на месте: итог — карточка поверх игры.
@@ -2738,8 +2874,33 @@ export class UI {
 
     this.el.rOverline.innerHTML = `${locIcon(location.id)}<span>${location.name}</span>`;
     this.el.rTitle.classList.remove('good', 'bad');
+    if (this.el.againBtn) {
+      this.el.againBtn.textContent = zanzibarRound ? 'НОВЫЙ РАУНД' : 'ЕЩЁ ЗАБРОС';
+    }
+    if (this.el.rZanzibar) {
+      this.el.rZanzibar.classList.toggle('hidden', !zanzibarRound);
+      if (zanzibarRound) {
+        this.el.rZanzibar.innerHTML = `
+          <div><span>Результат раунда</span><b>${fmtCoins(zanzibarRound.score)}</b></div>
+          <div><span>Забросов</span><b>${zanzibarRound.casts}</b></div>
+          <div><span>Крабы отброшены</span><b>${zanzibarRound.crabs}</b></div>
+          <div><span>Морские звери</span><b>${zanzibarRound.sea || 0} · 🐬 ${zanzibarRound.dolphins || 0}</b></div>
+          <div><span>Пиратские лодки</span><b>${zanzibarRound.pirates} · +${fmtCoins(zanzibarRound.pirateLoot)}</b></div>
+          ${zanzibarRound.robbed ? `<div><span>Пираты ограбили</span><b>−${fmtCoins(zanzibarRound.robbed)}</b></div>` : ''}
+          ${zanzibarRound.chestLoot ? `<div><span>Сундук мертвеца</span><b>+${fmtCoins(zanzibarRound.chestLoot)} · заходов: ${zanzibarRound.chestDips}</b></div>` : ''}
+          ${zanzibarRound.lightning ? `<div><span>Поймано молний</span><b>⚡ ${zanzibarRound.lightning}</b></div>` : ''}
+          <div><span>Лучшая серия</span><b>${zanzibarRound.bestStreak} / 3</b></div>
+          <div><span>Личный рекорд</span><b>${fmtCoins(zanzibarRound.best)}</b></div>`;
+      }
+    }
 
-    if (ice) {
+    if (zanzibarRound) {
+      this.el.rTitle.textContent = 'РАУНД ЗАВЕРШЁН';
+      this.el.rTitle.classList.add('good');
+      this.el.rSub.textContent = `Прилив поднялся до конца. Твой результат: ${fmtCoins(
+        zanzibarRound.score
+      )} очков. Попробуй побить личный рекорд!`;
+    } else if (ice) {
       this.el.rTitle.textContent = 'ЛЁД';
       this.el.rTitle.classList.add('bad');
       this.el.rSub.textContent = reason;
@@ -2773,7 +2934,12 @@ export class UI {
       this.el.rSub.textContent = reason;
     }
 
-    if (loot.length) {
+    if (zanzibarRound) {
+      this.el.rLoot.innerHTML = `<div class="loot-row">
+        <span class="loot-name">Улов, крабы и пиратские лодки</span>
+        <span class="loot-meta"><b>${fmtCoins(zanzibarRound.score)} очков</b></span>
+      </div>`;
+    } else if (loot.length) {
       const sign = success ? '+' : '';
       this.el.rLoot.innerHTML = loot
         .map(
@@ -2819,6 +2985,7 @@ export class UI {
 
     this.updateMoney(coins);
     this.updateHealth();
+    this.updateZanzibar();
   }
 
   hideResult() {
