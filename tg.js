@@ -29,13 +29,14 @@ const GEM_PACKS = [1, 10, 50, 100, 250, 500];
 export const GEM_ITEMS = {
   cap_professional: { price: 1, kind: "permanent" },
   water_live: { price: 10, kind: "charge" },
-  balloon_air: { price: 10, kind: "charge" },
+  coin_bag: { price: 5, kind: "instant" },
+  balloon_air: { price: 10, kind: "permanent" },
   cloak_magic: { price: 50, kind: "permanent" },
   repeller_moray: { price: 50, kind: "permanent" },
   repeller_beaver: { price: 100, kind: "permanent" },
   food_set: { price: 100, kind: "permanent" },
   tackle_set: { price: 200, kind: "permanent" },
-  double_harvest: { price: 250, kind: "charge" },
+  double_harvest: { price: 20, kind: "charge" },
   all_locations: { price: 1000, kind: "permanent" },
 };
 
@@ -294,7 +295,7 @@ export async function apiBuyItem(body) {
 
   player.gems -= item.price;
   if (item.kind === "permanent") player.owned.push(itemId);
-  else player.charges[itemId] = (player.charges[itemId] || 0) + 1;
+  else if (item.kind === "charge") player.charges[itemId] = (player.charges[itemId] || 0) + 1;
   player.purchases = player.purchases || [];
   player.purchases.push({ item: itemId, price: item.price, at: new Date().toISOString() });
   if (player.purchases.length > 300) player.purchases.splice(0, player.purchases.length - 300);
@@ -364,21 +365,21 @@ export function webhookPathSecret(pathname) {
 }
 
 const BOT_SHORT_DESCRIPTION =
-  "Магнит, верёвка и клады на дне. Бросай, тяни, ищи. Восемь мест, пираты, сундуки и тайны под водой.";
+  '"Магнитная лихорадка": восемь карт, одно дно и клад, который не даётся в руки.';
 
 const BOT_DESCRIPTION =
-  "Ты стоишь на берегу. В руках — магнит и верёвка. Под тёмной водой лежит то, что кто-то потерял: монеты, ключи, сундуки… и кое-что, что искать не просили.\n\n" +
-  "Один бросок — и магнит тянет на дно. Другой — и ты вытаскиваешь на берег чужую тайну. Но дно не любит гостей: рыба, коряги и течение только и ждут, чтобы запутать верёвку.\n\n" +
-  "Восемь мест: от фонтанов Минска до пиратской лагуны на Мальдивах. В каждом — своя легенда и свой клад, к которому ещё нужно найти ключ.\n\n" +
-  "Нажми «Открыть» — и узнаешь, что на дне.";
+  '"Магнитная лихорадка": восемь карт, одно дно и клад, который не даётся в руки.\n\n' +
+  "Опускаешь магнит — и вода отдаёт то, что кто-то потерял: монеты, ключи, сундуки с золотом. И кое-что, что искать не просили. Дно не любит гостей: рыбы, коряги, мурены ждут, чтобы запутать верёвку. От фонтанов Минска до пиратской лагуны на Мальдивах — в каждой локации своя легенда, свой клад и ребус, который сначала надо найти.\n" +
+  "Собери клады. Пройди всю игру первым и забери клад пиратов.";
+
+const BOT_WELCOME_TEXT =
+  '"Магнитная лихорадка": восемь карт, одно дно и клад, который не даётся в руки.\n\n' +
+  "Опускаешь магнит — и вода отдаёт то, что кто-то потерял: монеты, ключи, сундуки с золотом. И кое-что, что искать не просили. Дно не любит гостей: рыбы, коряги, мурены ждут, чтобы запутать верёвку. От фонтанов Минска до пиратской лагуны на Мальдивах — в каждой локации своя легенда, свой клад и ребус, который сначала надо найти.\n" +
+  "Собери клады. Пройди всю игру первым и забери клад пиратов.\n" +
+  "Будь первым среди первых. Оставь след в игре и свою надпись для комрадов.";
 
 async function replyWelcome(chatId, isPrivate) {
-  const text =
-    "🧲 Ты стоишь на берегу. В руках — магнит и верёвка.\n\n" +
-    "Под тёмной водой лежит то, что кто-то потерял: монеты, ключи, сундуки… и кое-что, что искать не просили.\n\n" +
-    "Один бросок — и магнит тянет на дно. Другой — и ты вытаскиваешь на берег чужую тайну. Но дно не любит гостей: рыба, коряги и течение только и ждут, чтобы запутать верёвку.\n\n" +
-    "Восемь мест. От фонтанов Минска до пиратской лагуны на Мальдивах. В каждом — своя легенда и свой клад, к которому ещё нужно найти ключ.\n\n" +
-    "Нажми «Играть» — и узнаешь, что на дне.";
+  const text = BOT_WELCOME_TEXT;
   const markup = isPrivate
     ? { inline_keyboard: [[{ text: "🎮 Играть", web_app: { url: PUBLIC_URL } }]] }
     : undefined;

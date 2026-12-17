@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=20';
+} from './data.js?v=21';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -818,6 +818,7 @@ export class UI {
       locDesc: document.getElementById('l-loc-desc'),
       boatLine: document.getElementById('l-boat'),
       vesselCards: document.getElementById('vessel-cards'),
+      vesselShopBtn: document.getElementById('btn-vessel-shop'),
       vesselHint: document.getElementById('l-vessel-hint'),
       aboardBtn: document.getElementById('btn-aboard'),
       quest: document.getElementById('l-quest'),
@@ -1047,6 +1048,25 @@ export class UI {
       });
     }
     if (this.el.walletClose) this.el.walletClose.addEventListener('click', () => this.closeWallet());
+    if (this.el.walletBody) {
+      this.el.walletBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-wallet-go]');
+        if (!btn) return;
+        this.game.audio.ui();
+        this.closeWallet();
+        this.game.openShop();
+        this.shopCat = btn.dataset.walletGo === 'gems' ? 'gems' : '';
+        this.refreshShop();
+      });
+    }
+    if (this.el.vesselShopBtn) {
+      this.el.vesselShopBtn.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.game.openShop();
+        this.shopCat = 'vessels';
+        this.refreshShop();
+      });
+    }
     if (this.el.walletModal) {
       this.el.walletModal.addEventListener('click', (e) => {
         if (e.target === this.el.walletModal) this.closeWallet();
@@ -1250,8 +1270,8 @@ export class UI {
 
     this.el.walletBody.innerHTML = `
       <div class="wallet-balance">
-        <div class="wallet-bal-item"><span class="coin"></span><b>${fmtCoins(game.coins)}</b><i>монеты</i></div>
-        <div class="wallet-bal-item gems"><span>💎</span><b>${game.gemBalance}</b><i>алмазы</i></div>
+        <button class="wallet-bal-item" type="button" data-wallet-go="shop"><span class="coin"></span><b>${fmtCoins(game.coins)}</b><i>монеты · в магазин</i></button>
+        <button class="wallet-bal-item gems" type="button" data-wallet-go="gems"><span>💎</span><b>${game.gemBalance}</b><i>алмазы · купить</i></button>
       </div>
       <p class="wallet-locs">Открыто локаций: <b>${game.unlocked.size} из ${LOCATIONS.length}</b></p>
       ${block('Магниты', magnets)}
@@ -1769,6 +1789,7 @@ export class UI {
           : 'СУДНА НЕТ';
     this.el.aboardBtn.disabled = !vessel && !bike && !canBike;
     this.el.aboardBtn.classList.toggle('on', game.aboard);
+    if (this.el.vesselShopBtn) this.el.vesselShopBtn.classList.toggle('hidden', !!(vessel || bike));
     this.el.vesselHint.textContent = vessel
       ? game.aboard
         ? 'заброс с борта'

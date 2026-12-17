@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=20';
-import { AudioKit } from './audio.js?v=20';
-import { PlayerController } from './player.js?v=20';
-import { River } from './river.js?v=20';
-import { Renderer } from './render.js?v=20';
-import { UI } from './ui.js?v=20';
+} from './data.js?v=21';
+import { AudioKit } from './audio.js?v=21';
+import { PlayerController } from './player.js?v=21';
+import { River } from './river.js?v=21';
+import { Renderer } from './render.js?v=21';
+import { UI } from './ui.js?v=21';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=20';
+} from './net.js?v=21';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -76,7 +76,8 @@ export class Game {
     this.gemOwned = new Set();
     this.gemCharges = {};
     this.god = false;
-    this.doubleReady = false;
+    this.doubleUntil = 0;
+    this.waterLevelId = null;
     this.airT = 0;
     this.godToastShown = false;
 
@@ -323,7 +324,8 @@ export class Game {
           this.loadout.ropeId = data.gear.ropeId || this.loadout.ropeId;
         }
         if (data.stats && typeof data.stats === 'object') this.locationStats = data.stats;
-        this.doubleReady = !!data.doubleReady;
+        this.doubleUntil = Number(data.doubleUntil) || 0;
+        if (typeof data.waterLevelId === 'string') this.waterLevelId = data.waterLevelId;
       } else {
         // Миграция старого сохранения: там были просто деньги и любая снасть.
         const oldRaw = localStorage.getItem(OLD_SAVE_KEY);
@@ -372,6 +374,21 @@ export class Game {
   /** Есть ли постоянный платный товар (или включён режим «бог»). */
   hasGemItem(id) {
     return this.god || this.gemOwned.has(id);
+  }
+
+  /** «Двойная добыча» действует 5 минут после активации. */
+  get doubleActive() {
+    return this.doubleUntil > Date.now();
+  }
+
+  /** «Живая вода» защищает здоровье до конца текущего уровня. */
+  get waterGuard() {
+    return this.waterLevelId === this.locationId;
+  }
+
+  /** «Баллон воздуха»: на Мальдивах кислород не расходуется. */
+  get airBalloon() {
+    return this.isMaldives && this.hasGemItem('balloon_air');
   }
 
   /** Надбавка к шансу редкой находки от кепки «Profeshional». */
@@ -528,7 +545,11 @@ export class Game {
       this.audio.buy();
       this.haptic('success');
       this.ui.toast(
-        item.charge ? `Куплено: ${item.name}. Нажми «ИСПОЛЬЗОВАТЬ»` : `Куплено: ${item.name}`,
+        item.instant
+          ? `Куплено: ${item.name} · +1000 монет`
+          : item.charge
+            ? `Куплено: ${item.name}. Нажми «ИСПОЛЬЗОВАТЬ»`
+            : `Куплено: ${item.name}`,
         2200
       );
     } catch (e) {
@@ -541,6 +562,12 @@ export class Game {
 
   /** Выдать эффект купленного товара (после оплаты или бесплатно в режиме «бог»). */
   applyGemPurchase(item, free) {
+    if (item.instant) {
+      this.coins += 1000;
+      this.save();
+      if (this.ui) this.ui.updateMoney(this.coins);
+      return;
+    }
     if (item.charge) {
       if (free) this.gemCharges[item.id] = (this.gemCharges[item.id] || 0) + 1;
       return;
@@ -566,16 +593,12 @@ export class Game {
       this.ui.toast('Сначала купи товар', 1700);
       return;
     }
-    if (id === 'water_live' && this.health >= this.maxHealth) {
-      this.ui.toast('Здоровье уже полное', 1700);
+    if (id === 'water_live' && this.waterGuard && this.health >= this.maxHealth) {
+      this.ui.toast('Живая вода уже действует на этом уровне', 1900);
       return;
     }
-    if (id === 'balloon_air' && this.location.id !== 'maldives') {
-      this.ui.toast('Баллон воздуха нужен на Мальдивах', 2000);
-      return;
-    }
-    if (id === 'double_harvest' && this.doubleReady) {
-      this.ui.toast('Двойная добыча уже включена', 1700);
+    if (id === 'double_harvest' && this.doubleActive) {
+      this.ui.toast('Двойная добыча уже действует', 1700);
       return;
     }
 
@@ -598,16 +621,11 @@ export class Game {
 
     if (id === 'water_live') {
       this.health = this.maxHealth;
-      this.ui.toast('💧 Живая вода: здоровье восстановлено', 2000);
-    } else if (id === 'balloon_air') {
-      this.heat.value = 0;
-      this.heat.warnT = 0;
-      this.heat.burnT = 0;
-      this.airT = 120;
-      this.ui.toast('🫧 Баллон воздуха: жара не растёт 2 минуты', 2200);
+      this.waterLevelId = this.locationId;
+      this.ui.toast('💧 Живая вода: здоровье полное и не тратится до конца уровня', 2600);
     } else if (id === 'double_harvest') {
-      this.doubleReady = true;
-      this.ui.toast('💰 Двойная добыча: следующий улов даст ×2 монет', 2400);
+      this.doubleUntil = Date.now() + 5 * 60 * 1000;
+      this.ui.toast('💰 Двойная добыча: ×2 монет на 5 минут', 2400);
     }
     this.save();
     this.ui.updateHealth();
@@ -702,7 +720,8 @@ export class Game {
       },
 
       bestHaul: this.bestHaul,
-      doubleReady: this.doubleReady,
+      doubleUntil: this.doubleUntil,
+      waterLevelId: this.waterLevelId,
       aboard: this.aboard,
       boatT: this.boatT,
       boat: this.boat,
@@ -1108,7 +1127,7 @@ export class Game {
     h.value = Math.min(100, h.value + (100 / HEAT_INTERVAL) * dt);
     if (h.value >= 100) {
       h.burnT -= dt;
-      this.health = Math.max(0, this.health - 4 * dt);
+      if (!this.waterGuard) this.health = Math.max(0, this.health - 4 * dt);
       if (h.burnT <= 0) {
         h.burnT = 6;
         this.ui.updateHealth();
@@ -1768,6 +1787,7 @@ export class Game {
   spendHealthForCast() {
     if (this.ownedGear.has('gear_boots')) return;
     if (this.hasGemItem('cloak_magic')) return;
+    if (this.waterGuard) return;
     const cost = WORLD.healthPerCast;
     this.health = Math.max(0, this.health - cost);
     this.save();
@@ -1881,6 +1901,7 @@ export class Game {
   }
 
   toMap() {
+    this.waterLevelId = null;
     this.cancelAim();
     this.state = 'map';
     this.magnet.visible = false;
@@ -2644,6 +2665,7 @@ export class Game {
 
   /** Выход с карты в локацию: новая погода, свежие клады на дне. */
   enterLocation() {
+    if (this.waterLevelId && this.waterLevelId !== this.locationId) this.waterLevelId = null;
     this.rollWeather();
     this.refillTreasures(this.locationId);
     this.state = 'menu';
@@ -3914,7 +3936,7 @@ export class Game {
     m.mode = 'retreat';
     m.timer = 1.4;
 
-    this.health = Math.max(0, this.health - WORLD.morayDamage);
+    if (!this.waterGuard) this.health = Math.max(0, this.health - WORLD.morayDamage);
     this.ui.updateHealth();
     this.shake = Math.max(this.shake, 0.4);
     this.audio.fail();
@@ -4062,7 +4084,7 @@ export class Game {
     const d = this.dive;
     const s = this.scene;
     d.t += dt;
-    d.oxy = Math.max(0, d.oxy - dt);
+    if (!this.airBalloon) d.oxy = Math.max(0, d.oxy - dt);
 
     if (d.target) {
       const dx = d.target.x - d.x;
@@ -4126,7 +4148,7 @@ export class Game {
     m.y = clamp(m.y, s.waterY + 40, s.bedY - 18);
     if (!this.hasGemItem('repeller_moray') && Math.hypot(d.x - m.x, d.y - m.y) < 34 && m.biteT <= 0) {
       m.biteT = 4.2;
-      this.health = Math.max(0, this.health - WORLD.morayDamage);
+      if (!this.waterGuard) this.health = Math.max(0, this.health - WORLD.morayDamage);
       this.ui.updateHealth();
       this.shake = 0.5;
       this.audio.fail();
@@ -4145,7 +4167,7 @@ export class Game {
       d.target = { x: s.shoreX + s.waterW * 0.2, y: s.waterY + 50 };
     }
 
-    if (d.oxy <= 0) {
+    if (d.oxy <= 0 && !this.airBalloon) {
       this.endDive('Закончился воздух — пришлось всплыть');
     } else if (this.health <= 0) {
       this.state = 'aim';
@@ -4645,9 +4667,8 @@ export class Game {
       notes.push('Утка уселась на магнит — улов сорвался и ушёл обратно на дно.');
     }
 
-    if (this.doubleReady) {
+    if (this.doubleActive) {
       price *= 2;
-      this.doubleReady = false;
       notes.push('Двойная добыча: монеты удвоены!');
     }
     const note = notes.join(' ');
@@ -5229,12 +5250,15 @@ export class Game {
   }
 
   flourHit(f) {
-    const dmg = 10;
+    const dmg = this.waterGuard ? 0 : 10;
     this.health = clamp(this.health - dmg, 0, this.maxHealth);
     this.save();
     this.ui.updateHealth();
-    this.ui.toast('Мешок с мукой накрыл лодку: −10 здоровья', 2000);
-    this.addText(f.x, this.scene.waterY - 26, '−10 HP', '#ff8a6a', 17, 1.5);
+    this.ui.toast(
+      dmg ? 'Мешок с мукой накрыл лодку: −10 здоровья' : 'Живая вода защитила от удара',
+      2000
+    );
+    this.addText(f.x, this.scene.waterY - 26, dmg ? '−10 HP' : '0 HP', '#ff8a6a', 17, 1.5);
     this.addDust(f.x, this.scene.waterY - 8, 8);
     this.shake = 0.55;
     this.audio.fail();
