@@ -199,52 +199,88 @@ button {
 
 /* ======================= вес и прочность ======================= */
 
-.weight-panel {
+/* =============== датчики сверху: маленькие квадратики =============== */
+
+.hud-tiles {
   position: absolute;
   z-index: 12;
-  top: calc(var(--safe-top) + 84px);
+  top: calc(var(--safe-top) + 82px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(64vw, 236px);
-  padding: 7px 10px 8px;
-  border-radius: 12px;
-  background: rgba(7, 20, 27, 0.82);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  max-width: calc(100vw - 10px);
+  pointer-events: none;
 }
 
-.weight-head {
+.weight-panel,
+.zanzibar-panel {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #dbe9ee;
-  margin-bottom: 4px;
+  gap: 5px;
+  position: static;
+  transform: none;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.tile {
+  width: clamp(38px, 13vw, 54px);
+  aspect-ratio: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 2px;
+  border-radius: 11px;
+  background: rgba(7, 20, 27, 0.82);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 18px -14px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.tile-label {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tile b {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--cream);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.weight-head b {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--cream);
-}
-
-.dim {
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.meter {
-  position: relative;
-  height: 7px;
+.tile-meter {
+  width: 74%;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.tile-meter b,
+.tile-meter .meter-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 0.22s ease, background 0.22s ease;
 }
 
 .meter-fill {
@@ -253,17 +289,28 @@ button {
   border-radius: 999px;
   background: var(--green);
   transition: width 0.22s ease, background 0.22s ease;
-  box-shadow: 0 0 12px currentColor;
+  box-shadow: 0 0 10px currentColor;
 }
 
+.tile-fever { border-color: rgba(255, 181, 69, 0.6); }
+.tile-fever b { color: #ffb545; }
+
 .weight-hint {
-  margin-top: 4px;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(7, 20, 27, 0.78);
   font-size: 9.5px;
   font-weight: 600;
   line-height: 1.25;
   color: var(--muted);
-  min-height: 12px;
+  white-space: nowrap;
 }
+
+.weight-hint:empty { display: none; }
 
 .weight-hint.warn {
   color: var(--amber);
@@ -3222,36 +3269,11 @@ h2 {
 .map-quest-body b { color: #d7e9f2; }
 
 /* --- Пляж Занзибара: панель прилива и итог раунда --- */
-.zanzibar-panel {
-  top: calc(var(--safe-top) + 164px);
-  width: min(64vw, 236px);
+.zanzibar-panel .tile {
   background: linear-gradient(180deg, rgba(8, 46, 62, 0.88), rgba(4, 24, 34, 0.92));
   border-color: rgba(110, 220, 230, 0.5);
 }
-.zb-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #d8f6fa;
-}
-.zb-row b { font-variant-numeric: tabular-nums; color: #ffffff; }
-.zb-track { margin-top: 7px; }
-.zb-track b { background: #6fd8e0; box-shadow: 0 0 12px rgba(110, 220, 230, 0.55); }
-.zb-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 7px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #bfe6ec;
-}
-.zb-fever { color: #ffb545; }
-.zb-fever b { color: #fff2c8; }
+.zb-meter b { background: #6fd8e0; box-shadow: 0 0 10px rgba(110, 220, 230, 0.55); }
 .zb-event {
   margin-top: 7px;
   padding: 5px 9px;

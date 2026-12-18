@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=33';
+} from './data.js?v=35';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -2609,7 +2609,7 @@ export class UI {
       cache.score = scoreText;
       if (this.el.zbScore) this.el.zbScore.textContent = scoreText;
     }
-    const streakText = `Ценные подряд: ${z.streak}/3`;
+    const streakText = `${z.streak}/3`;
     if (cache.streak !== streakText) {
       cache.streak = streakText;
       if (this.el.zbStreak) this.el.zbStreak.textContent = streakText;
@@ -3110,7 +3110,7 @@ export class UI {
     let hint = '';
     let cls = '';
     if (weight <= 0) {
-      hint = 'Пусто — можно тянуть.';
+      hint = '';
     } else if (ratio > 1) {
       hint = 'Вес больше прочности — верёвка порвётся!';
       cls = 'danger';
@@ -3121,7 +3121,7 @@ export class UI {
       hint = 'Тяжеловато, но верёвка держит.';
       cls = 'warn';
     } else {
-      hint = 'Верёвка спокойно выдержит.';
+      hint = '';
     }
     this.el.hint.textContent = hint;
     this.el.hint.className = 'weight-hint ' + cls;
