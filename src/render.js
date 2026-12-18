@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=28';
+import { WORLD } from './data.js?v=30';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -169,7 +169,12 @@ export class Renderer {
     let ty = scene.handY - this.viewH * 0.3;
 
     const diving = game.state === 'dive' && game.dive && game.dive.active;
-    if (diving) {
+    const zunder = game.state === 'zunder' && game.isZanzibar;
+    if (zunder) {
+      // Герой под водой: камера показывает дно с сундуком и кладами.
+      tx = scene.playerX - this.viewW * 0.45;
+      ty = scene.bedY - this.viewH * 0.7;
+    } else if (diving) {
       tx = game.dive.x - this.viewW * 0.5;
       ty = game.dive.y - this.viewH * 0.55;
     } else if (game.state === 'menu' || game.state === 'aim') {
@@ -9246,6 +9251,10 @@ export class Renderer {
   }
 
   drawPlayer(ctx, game, scene, t) {
+    if (game.state === 'zunder' && game.isZanzibar && game.zanzibar && game.zanzibar.under) {
+      this.drawZanzibarUnder(ctx, game, scene, t);
+      return;
+    }
     if (game.aboard) {
       this.drawSeatedPlayer(ctx, game, scene, t);
       return;
@@ -9431,6 +9440,120 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(bx, y - 22, 11, 3, 0, 0, TAU);
     ctx.fill();
+  }
+
+  /** Занзибар: герой упал с моста в море — слой воды, пловец у дна и пузырьки. */
+  drawZanzibarUnder(ctx, game, scene, t) {
+    const u = game.zanzibar.under;
+    const wl = scene.waterY;
+    const W = scene.worldW;
+    const H = scene.worldH;
+    const sx = scene.playerX;
+    const sy = scene.feetY;
+
+    ctx.save();
+    const g = ctx.createLinearGradient(0, wl, 0, H + 100);
+    g.addColorStop(0, 'rgba(20, 130, 160, 0.42)');
+    g.addColorStop(0.55, 'rgba(10, 78, 120, 0.56)');
+    g.addColorStop(1, 'rgba(4, 28, 58, 0.72)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-300, wl + 1, W + 600, H - wl + 300);
+    // солнечные лучи сверху
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const rx = (i * 173 + 90) % W;
+      const sway = Math.sin(t * 0.6 + i * 1.3) * 26;
+      const ray = ctx.createLinearGradient(rx, wl, rx + 90 + sway, H);
+      ray.addColorStop(0, 'rgba(150, 235, 255, 0.16)');
+      ray.addColorStop(1, 'rgba(150, 235, 255, 0)');
+      ctx.fillStyle = ray;
+      ctx.beginPath();
+      ctx.moveTo(rx - 22, wl);
+      ctx.lineTo(rx + 22, wl);
+      ctx.lineTo(rx + 110 + sway, H);
+      ctx.lineTo(rx + 20 + sway, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // пловец у дна: лежит горизонтально, ноги болтаются
+    const k = clamp(u.k || 0, 0, 1);
+    const bob = Math.sin(t * 2.4) * (3 + k * 2);
+    const kick = Math.sin(t * 7) * 6;
+    const jacket = game.ownedGear.has('gear_jacket');
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(sx + 4, scene.bedY + 2, 42, 7, 0, 0, TAU);
+    ctx.fill();
+    ctx.translate(sx, sy - 26 + bob);
+    ctx.rotate(-0.1 + (1 - k) * 0.5);
+    // ноги
+    ctx.strokeStyle = '#2b3b3f';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-18, 0);
+    ctx.lineTo(-40, -6 + kick * 0.5);
+    ctx.moveTo(-18, 4);
+    ctx.lineTo(-40, 12 - kick * 0.5);
+    ctx.stroke();
+    ctx.fillStyle = '#14201f';
+    ctx.beginPath();
+    ctx.ellipse(-44, -7 + kick * 0.5, 9, 5, -0.2, 0, TAU);
+    ctx.ellipse(-44, 13 - kick * 0.5, 9, 5, 0.2, 0, TAU);
+    ctx.fill();
+    // куртка
+    const coat = ctx.createLinearGradient(0, -18, 0, 16);
+    coat.addColorStop(0, jacket ? '#c47a3a' : '#3b8189');
+    coat.addColorStop(1, jacket ? '#8a4a1e' : '#245a63');
+    ctx.fillStyle = coat;
+    roundRect(ctx, -22, -17, 44, 32, 13);
+    ctx.fill();
+    // рука вперёд
+    ctx.strokeStyle = jacket ? '#b06a34' : '#2f6b73';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(12, -6);
+    ctx.lineTo(34, -2 + Math.sin(t * 3.2) * 5);
+    ctx.stroke();
+    ctx.fillStyle = '#e9b58f';
+    ctx.beginPath();
+    ctx.arc(36, -1 + Math.sin(t * 3.2) * 5, 5.2, 0, TAU);
+    ctx.fill();
+    // голова, борода, шляпа
+    ctx.fillStyle = '#e9b58f';
+    ctx.beginPath();
+    ctx.arc(30, -18, 12.5, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#d8cbb4';
+    ctx.beginPath();
+    ctx.arc(31, -13, 11, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = '#d9b673';
+    ctx.beginPath();
+    ctx.ellipse(28, -30, 20, 5.5, -0.25, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(27, -35, 11, 7.5, -0.25, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // пузырьки к поверхности
+    ctx.save();
+    for (let i = 0; i < 7; i++) {
+      const ph = (t * 0.55 + i * 0.143) % 1;
+      const bx = sx + 36 + Math.sin(t * 2 + i * 1.7) * 8 - ph * 10;
+      const by = sy - 54 - ph * 170;
+      const r = 2 + ph * 4;
+      ctx.strokeStyle = `rgba(200, 245, 255, ${0.65 * (1 - ph)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(bx, by, r, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /** Игрок сидит за вёслами/на палубе и забрасывает магнит с борта. */

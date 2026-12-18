@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=28';
-import { AudioKit } from './audio.js?v=28';
-import { PlayerController } from './player.js?v=28';
-import { River } from './river.js?v=28';
-import { Renderer } from './render.js?v=28';
-import { UI } from './ui.js?v=28';
+} from './data.js?v=30';
+import { AudioKit } from './audio.js?v=30';
+import { PlayerController } from './player.js?v=30';
+import { River } from './river.js?v=30';
+import { Renderer } from './render.js?v=30';
+import { UI } from './ui.js?v=30';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=28';
+} from './net.js?v=30';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -907,6 +907,7 @@ export class Game {
       encBag: [],
       encGap: 7,
       grab: null,
+      under: null,
       seaRepelled: 0,
       dolphinsPetted: 0,
       octoDodged: 0,
@@ -972,6 +973,8 @@ export class Game {
     z.enc = null;
     z.encBag = [];
     z.grab = null;
+    if (z.under && this.scene) z.playerX = clamp(this.scene.shoreX + 262, 20, this.scene.shoreX + 280);
+    z.under = null;
     z.storm = false;
     z.bolt = null;
     z.chest = null;
@@ -1074,7 +1077,8 @@ export class Game {
       this.state === 'snagged' ||
       this.state === 'broken' ||
       this.state === 'ice' ||
-      this.state === 'zgrabbed';
+      this.state === 'zgrabbed' ||
+      this.state === 'zunder';
     if (!playing) return;
 
     z.elapsed += dt;
@@ -1084,6 +1088,7 @@ export class Game {
     // Прилив поднимает воду и сносит магнит в сторону.
     const s = this.scene;
     if (s && z.baseWaterY != null) s.waterY = z.baseWaterY - z.tide * 62;
+    if (z.under) this.updateZanzibarUnder(dt);
     const drift = (5 + z.tide * 40) * dt;
     const minX = s ? s.shoreX + 24 : 0;
     const maxX = s ? s.worldW - 28 : 0;
@@ -1273,6 +1278,83 @@ export class Game {
     this.audio.fail();
     this.haptic('error');
     if (this.ui) this.ui.updateWalk();
+  }
+
+  /** Герой ушёл за край моста и упал в море: погружается на дно. */
+  zanzibarFallIntoSea() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !z.active || z.under || !s) return;
+    this.zanzibarBreakStreak();
+    this.cancelAim();
+    if (this.state !== 'aim') {
+      if (this.river) this.river.releaseItems();
+      this.haul = [];
+      this.attachedWeight = 0;
+      this.magnet.visible = false;
+      this.magnet.inWater = false;
+      this.ui.setPull('hidden');
+      this.ui.setWeight(0, this.ropeCapacity, false);
+    }
+    this.walkDir = 0;
+    this.state = 'zunder';
+    const chest = this.zanzibarChestPos();
+    const fromX = s.playerX;
+    const toX = chest
+      ? clamp(chest.x - 150, s.shoreX + 70, s.worldW - 90)
+      : s.shoreX + 180;
+    z.under = { t: 0, dur: 1.15, k: 0, x: fromX, fromX, toX, bubbleT: 0 };
+    this.magnet.visible = false;
+    this.addSplash(fromX, s.waterY, 1.2);
+    this.addText(fromX, s.waterY - 48, 'БУЛТЫХ!', '#bfeaff', 18, 1.8);
+    this.ui.toast('Ты упал с моста в море! Осьминог и пираты не достанут — жми ВЫНЫРНУТЬ', 3200);
+    this.audio.plop();
+    this.haptic('light');
+    if (this.ui) this.ui.updateWalk();
+  }
+
+  /** Анимация погружения: герой опускается на дно к сундуку. */
+  updateZanzibarUnder(dt) {
+    const z = this.zanzibar;
+    const s = this.scene;
+    const u = z && z.under;
+    if (!u || !s) return;
+    u.t = Math.min(1, u.t + dt / u.dur);
+    u.k = u.t;
+    const ease = u.t * u.t * (3 - 2 * u.t);
+    u.x = lerp(u.fromX, u.toX, ease);
+    this.applyLocationGeometry();
+    u.bubbleT -= dt;
+    if (u.bubbleT <= 0) {
+      u.bubbleT = 0.16;
+      const sy = lerp(s.bankY - 10, s.bedY - 16, ease);
+      this.addBubble(u.x + (Math.random() - 0.5) * 36, sy - 24 - Math.random() * 24);
+      if (Math.random() < 0.3) this.audio.bubbles();
+    }
+  }
+
+  /** Вынырнуть из-под воды обратно на мост. */
+  zanzibarSurface() {
+    const z = this.zanzibar;
+    const s = this.scene;
+    if (!z || !z.under || !s) return;
+    z.under = null;
+    z.playerX = clamp(s.shoreX + 262, 20, s.shoreX + 280);
+    this.walkDir = 0;
+    this.state = 'aim';
+    this.applyLocationGeometry();
+    this.magnet.visible = true;
+    this.magnet.inWater = false;
+    this.magnet.x = s.handX;
+    this.magnet.y = s.handY;
+    this.addSplash(s.playerX, s.waterY, 0.7);
+    this.addText(s.playerX, s.bankY - 60, 'ВЫНЫРНУЛ!', '#bfeaff', 17, 1.8);
+    this.ui.toast('Ты вынырнул и снова на мосту', 2000);
+    this.audio.plop();
+    if (this.ui) {
+      this.ui.updateWalk();
+      this.ui.updateSail();
+    }
   }
 
   /** Сбросить улов в воду (акула, скат). */
@@ -1465,8 +1547,9 @@ export class Game {
         const px = s.playerX;
         // Осьминог хватает только на морской стороне моста и не достаёт того, кто на судне.
         const onVessel = this.aboard && !!this.vessel;
+        const under = !!z.under;
         const onSeaSide = px > s.shoreX;
-        if (!onVessel && onSeaSide && px > e.x - 135) {
+        if (!onVessel && !under && onSeaSide && px > e.x - 135) {
           this.endZanzibarEncounter(8 + Math.random() * 4);
           this.zanzibarGrabPlayer();
         } else {
@@ -1481,7 +1564,9 @@ export class Game {
           this.ui.toast(
             onVessel
               ? 'Осьминог не достал: ты на судне'
-              : 'Осьминог промахнулся! Ты успел отойти',
+              : under
+                ? 'Осьминог не достал: ты под водой'
+                : 'Осьминог промахнулся! Ты успел отойти',
             2200
           );
           this.audio.buy();
@@ -1846,6 +1931,12 @@ export class Game {
     const z = this.zanzibar;
     const s = this.scene;
     if (!z || !z.active) return;
+    if (z.under) {
+      // Герой под водой: пираты с моста его не достают.
+      if (s) this.addText(p ? p.x : s.shoreX, s.waterY - 86, 'ПИРАТЫ НЕ ДОСТАЛИ', '#bfeaff', 17, 2);
+      this.ui.toast('Пираты не достали: ты под водой', 2200);
+      return;
+    }
     const loss = Math.min(this.coins, 1000);
     this.coins -= loss;
     z.robbed += loss;
@@ -1949,6 +2040,7 @@ export class Game {
   crabBite() {
     const z = this.zanzibar;
     if (!z || !z.active) return;
+    if (z.under) return;
     this.zanzibarBreakStreak();
     const had =
       this.haul.length > 0 &&
@@ -1975,7 +2067,7 @@ export class Game {
   /** Нажатие на краба или дельфина. Возвращает true, если попал. */
   tapZanzibar(x, y) {
     if (!this.isZanzibar || !this.zanzibar || !this.zanzibar.active) return false;
-    if (this.state === 'zgrabbed') return false;
+    if (this.state === 'zgrabbed' || this.state === 'zunder') return false;
     const z = this.zanzibar;
     const s = this.scene;
     if (!s) return false;
@@ -3296,15 +3388,22 @@ export class Game {
     } else if (this.isZanzibar && this.zanzibar) {
       s.mode = 'shore';
       const defX = Math.max(46, s.shoreX - 46);
+      const z = this.zanzibar;
+      const u = z.under;
       s.playerX = clamp(
-        this.zanzibar.playerX != null ? this.zanzibar.playerX : defX,
+        z.playerX != null ? z.playerX : defX,
         20,
         s.shoreX + 280
       );
       s.facing = 1;
       s.feetY = s.bankY;
+      if (this.state === 'zunder' && u) {
+        s.playerX = u.x;
+        const kk = u.k * u.k * (3 - 2 * u.k);
+        s.feetY = lerp(s.bankY - 2, s.bedY - 6, kk);
+      }
       s.handX = s.playerX + 26;
-      s.handY = s.bankY - 62;
+      s.handY = s.feetY - 62;
     } else {
       s.mode = 'shore';
       s.playerX = Math.max(46, s.shoreX - 46);
@@ -6430,13 +6529,18 @@ export class Game {
     if (this.walkDir !== 0 && this.isZanzibar && this.zanzibar && this.zanzibar.active) {
       const z = this.zanzibar;
       const s = this.scene;
-      if (this.canWalk) {
+      if (this.canWalk && !z.under) {
         const cur = s.playerX;
-        z.playerX = clamp(cur + this.walkDir * dt * 130, 20, s.shoreX + 280);
-        this.applyLocationGeometry();
-        if (this.state === 'aim') {
-          this.magnet.x = this.scene.handX;
-          this.magnet.y = this.scene.handY;
+        if (this.walkDir > 0 && cur >= s.shoreX + 279) {
+          // Ушёл кнопкой ▶ за край моста — падает в море.
+          this.zanzibarFallIntoSea();
+        } else {
+          z.playerX = clamp(cur + this.walkDir * dt * 130, 20, s.shoreX + 280);
+          this.applyLocationGeometry();
+          if (this.state === 'aim') {
+            this.magnet.x = this.scene.handX;
+            this.magnet.y = this.scene.handY;
+          }
         }
       }
     }

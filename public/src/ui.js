@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=28';
+} from './data.js?v=30';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -789,6 +789,8 @@ export class UI {
       mapBoat: document.getElementById('map-boat'),
       mapDetail: document.getElementById('map-detail'),
       mapWallet: document.getElementById('map-wallet'),
+      shopMoneyBtn: document.getElementById('shop-money-btn'),
+      shopGemsBtn: document.getElementById('shop-gems-btn'),
       walletModal: document.getElementById('wallet-modal'),
       walletBody: document.getElementById('wallet-body'),
       walletClose: document.getElementById('btn-wallet-close'),
@@ -842,6 +844,8 @@ export class UI {
       walkWrap: document.getElementById('walk-wrap'),
       walkLeft: document.getElementById('btn-walk-left'),
       walkRight: document.getElementById('btn-walk-right'),
+      underWrap: document.getElementById('under-wrap'),
+      surfaceBtn: document.getElementById('btn-surface'),
       rNote: document.getElementById('r-note'),
       crossBtn: document.getElementById('btn-cross'),
       riddleBtn: document.getElementById('btn-riddle'),
@@ -1000,6 +1004,25 @@ export class UI {
     };
     bindWalk(this.el.walkLeft, -1);
     bindWalk(this.el.walkRight, 1);
+
+    // Кошелёк из магазина: нажатие на монеты или алмазы открывает кошелёк.
+    for (const btn of [this.el.shopMoneyBtn, this.el.shopGemsBtn]) {
+      if (btn) {
+        btn.addEventListener('click', () => {
+          this.game.audio.ui();
+          this.openWallet();
+        });
+      }
+    }
+
+    // Вынырнуть из-под воды обратно на мост.
+    if (this.el.surfaceBtn) {
+      this.el.surfaceBtn.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.zanzibarSurface();
+      });
+    }
 
     if (this.el.crossBtn) {
       this.el.crossBtn.addEventListener('click', () => this.game.crossBridge());
@@ -2543,10 +2566,14 @@ export class UI {
       game.isZanzibar &&
       z &&
       z.active &&
-      ['aim', 'flying', 'sinking', 'bottom', 'retrieving', 'straining', 'snagged', 'broken', 'ice', 'zgrabbed'].includes(
+      ['aim', 'flying', 'sinking', 'bottom', 'retrieving', 'straining', 'snagged', 'broken', 'ice', 'zgrabbed', 'zunder'].includes(
         game.state
       );
     panel.classList.toggle('hidden', !playing);
+    if (this.el.underWrap) {
+      const under = game.state === 'zunder' && game.isZanzibar && z && z.under;
+      this.el.underWrap.classList.toggle('hidden', !under);
+    }
     if (!playing) return;
     const sec = Math.max(0, Math.ceil(z.timeLeft));
     if (this.el.zbTime) this.el.zbTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -2563,7 +2590,9 @@ export class UI {
       let text = '';
       let danger = false;
       const e = z.enc;
-      if (z.grab) {
+      if (z.under) {
+        text = '🌊 ПОД ВОДОЙ: сундук и клады рядом, но магнит не работает';
+      } else if (z.grab) {
         text = `🐙 ОСЬМИНОГ ДЕРЖИТ: ${Math.max(0, Math.ceil(z.grab.t))}с · монеты исчезают`;
         danger = true;
       } else if (e) {
@@ -2804,6 +2833,7 @@ export class UI {
     if (this.el.pirateQuiz) this.el.pirateQuiz.classList.add('hidden');
     this.el.sailWrap.classList.add('hidden');
     this.el.walkWrap.classList.add('hidden');
+    if (this.el.underWrap) this.el.underWrap.classList.add('hidden');
     if (this.el.diveWrap) this.el.diveWrap.classList.add('hidden');
     if (this.el.readingBanner) this.el.readingBanner.classList.add('hidden');
     this.readingShown = 0;

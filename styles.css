@@ -2721,6 +2721,26 @@ h2 {
   box-shadow: 0 6px 18px rgba(240, 184, 74, 0.35);
 }
 
+/* Кнопка «Вынырнуть»: герой упал с моста Занзибара и сидит под водой. */
+.under-wrap {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.under-btn {
+  width: auto;
+  min-width: 150px;
+  padding: 0 20px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #8fe6f2, #2b9cb8);
+  border-color: rgba(210, 248, 255, 0.9);
+  color: #062230;
+  box-shadow: 0 6px 18px rgba(80, 200, 230, 0.35);
+}
+
 /* Слова с английских табличек в заданиях Египта. */
 .quest-words {
   display: flex;
@@ -3190,6 +3210,7 @@ h2 {
 
 /* --- Пляж Занзибара: панель прилива и итог раунда --- */
 .zanzibar-panel {
+  top: calc(var(--safe-top) + 120px);
   background: linear-gradient(180deg, rgba(8, 46, 62, 0.88), rgba(4, 24, 34, 0.92));
   border-color: rgba(110, 220, 230, 0.5);
 }
@@ -3232,6 +3253,20 @@ h2 {
   background: rgba(120, 26, 16, 0.65);
   border-color: rgba(255, 120, 90, 0.65);
   color: #ffe0d2;
+}
+/* Строка события — отдельная плашка у нижнего края, не закрывает героя. */
+.zb-event-bottom {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 88px);
+  transform: translateX(-50%);
+  z-index: 23;
+  margin-top: 0;
+  width: max-content;
+  max-width: min(88vw, 340px);
+  padding: 7px 12px;
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
 }
 .zanzibar-summary {
   display: grid;

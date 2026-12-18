@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=28" />
+    <link rel="stylesheet" href="styles.css?v=30" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -90,8 +90,8 @@
           <span id="zb-streak">Ценные подряд: 0/3</span>
           <span id="zb-fever" class="zb-fever hidden">🔥 ЛИХОРАДКА <b id="zb-fever-time">15</b>с</span>
         </div>
-        <div id="zb-event" class="zb-event hidden"></div>
       </div>
+      <div id="zb-event" class="zb-event zb-event-bottom hidden"></div>
 
       <div id="reading-banner" class="reading-banner hidden">
         <div class="reading-top"><b>ЧТЕНИЕ</b><span id="reading-time">30 сек</span></div>
@@ -125,6 +125,10 @@
         <button id="btn-walk-left" class="sail-btn" aria-label="Идти по мосту влево">◀</button>
         <span class="sail-label">МОСТ</span>
         <button id="btn-walk-right" class="sail-btn" aria-label="Идти по мосту вправо">▶</button>
+      </div>
+
+      <div id="under-wrap" class="sail-wrap under-wrap hidden">
+        <button id="btn-surface" class="sail-btn under-btn" type="button">ВЫНЫРНУТЬ</button>
       </div>
 
       <!-- ================= КАРТА ================= -->
@@ -173,12 +177,12 @@
               <h2>МАГАЗИН</h2>
             </div>
             <div class="wallet-pair">
-              <div class="wallet small">
+              <button type="button" class="wallet small wallet-btn" id="shop-money-btn" aria-label="Открыть кошелёк — монеты">
                 <span class="coin"></span><b id="shop-money">0</b>
-              </div>
-              <div class="wallet small gems">
+              </button>
+              <button type="button" class="wallet small gems wallet-btn" id="shop-gems-btn" aria-label="Открыть кошелёк — алмазы">
                 <span>💎</span><b id="shop-gems">0</b>
-              </div>
+              </button>
             </div>
           </header>
 
@@ -1030,6 +1034,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=28"></script>
+    <script type="module" src="src/main.js?v=30"></script>
   </body>
 </html>
