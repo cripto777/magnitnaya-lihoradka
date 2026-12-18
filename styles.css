@@ -205,7 +205,7 @@ button {
   top: calc(var(--safe-top) + 84px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(78vw, 268px);
+  width: min(64vw, 236px);
   padding: 7px 10px 8px;
   border-radius: 12px;
   background: rgba(7, 20, 27, 0.82);
@@ -3223,7 +3223,8 @@ h2 {
 
 /* --- Пляж Занзибара: панель прилива и итог раунда --- */
 .zanzibar-panel {
-  top: calc(var(--safe-top) + 120px);
+  top: calc(var(--safe-top) + 164px);
+  width: min(64vw, 236px);
   background: linear-gradient(180deg, rgba(8, 46, 62, 0.88), rgba(4, 24, 34, 0.92));
   border-color: rgba(110, 220, 230, 0.5);
 }

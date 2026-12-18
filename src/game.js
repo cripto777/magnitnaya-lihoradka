@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=32';
-import { AudioKit } from './audio.js?v=32';
-import { PlayerController } from './player.js?v=32';
-import { River } from './river.js?v=32';
-import { Renderer } from './render.js?v=32';
-import { UI } from './ui.js?v=32';
+} from './data.js?v=33';
+import { AudioKit } from './audio.js?v=33';
+import { PlayerController } from './player.js?v=33';
+import { River } from './river.js?v=33';
+import { Renderer } from './render.js?v=33';
+import { UI } from './ui.js?v=33';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=32';
+} from './net.js?v=33';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1992,7 +1992,7 @@ export class Game {
       z.bolt = {
         x: s.shoreX + 80 + Math.random() * span,
         t: 0,
-        warn: 1.35,
+        warn: 3,
         struck: false,
         hit: false,
         seed: Math.random(),
@@ -2022,7 +2022,7 @@ export class Game {
         st === 'straining' ||
         st === 'snagged' ||
         (st === 'flying' && m.y > s.waterY - 50));
-    if (inWater && Math.abs(m.x - b.x) < 62) {
+    if (inWater && Math.abs(m.x - b.x) < 130) {
       b.hit = true;
       z.lightning += 1;
       const bonus = 300;

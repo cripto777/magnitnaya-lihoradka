@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=32';
+} from './data.js?v=33';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -2586,6 +2586,8 @@ export class UI {
     if (!playing) {
       if (cache.evText !== '') {
         cache.evText = '';
+        cache.evUntil = 0;
+        cache.evVisible = false;
         if (this.el.zbEvent) this.el.zbEvent.classList.add('hidden');
       }
       return;
@@ -2668,8 +2670,13 @@ export class UI {
       }
       if (cache.evText !== text) {
         cache.evText = text;
-        this.el.zbEvent.classList.toggle('hidden', !text);
+        cache.evUntil = text ? performance.now() + (danger ? 6000 : 4200) : 0;
         if (text) this.el.zbEvent.textContent = text;
+      }
+      const visible = !!text && performance.now() < cache.evUntil;
+      if (cache.evVisible !== visible) {
+        cache.evVisible = visible;
+        this.el.zbEvent.classList.toggle('hidden', !visible);
       }
       if (cache.evDanger !== danger) {
         cache.evDanger = danger;
@@ -2880,7 +2887,11 @@ export class UI {
     }
     if (this.el.pirateQuiz) this.el.pirateQuiz.classList.add('hidden');
     if (this.el.zbEvent) this.el.zbEvent.classList.add('hidden');
-    if (this.zbCache) this.zbCache.evText = '';
+    if (this.zbCache) {
+      this.zbCache.evText = '';
+      this.zbCache.evUntil = 0;
+      this.zbCache.evVisible = false;
+    }
     document.body.classList.remove('walk-on');
     this.el.sailWrap.classList.add('hidden');
     this.el.walkWrap.classList.add('hidden');

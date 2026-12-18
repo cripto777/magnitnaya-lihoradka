@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=32';
+import { WORLD } from './data.js?v=33';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -6007,21 +6007,21 @@ export class Renderer {
       ctx.strokeStyle = `rgba(255, 238, 150, ${0.5 + pulse * 0.4})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(b.x, wl, 58, 15, 0, 0, TAU);
+      ctx.ellipse(b.x, wl, 130, 32, 0, 0, TAU);
       ctx.stroke();
       ctx.fillStyle = 'rgba(10, 24, 44, 0.84)';
-      roundRect(ctx, b.x - 82, wl - 82, 164, 21, 10);
+      roundRect(ctx, b.x - 98, wl - 88, 196, 23, 11);
       ctx.fill();
       ctx.fillStyle = '#ffe9a0';
       ctx.font = '800 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('⚡ МОЛНИЯ! ВЕДИ МАГНИТ', b.x, wl - 67);
+      ctx.fillText('⚡ МОЛНИЯ! ВЕДИ МАГНИТ', b.x, wl - 72);
       // полоска времени до удара
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      roundRect(ctx, b.x - 34, wl - 56, 68, 5, 2.5);
+      roundRect(ctx, b.x - 60, wl - 58, 120, 7, 3.5);
       ctx.fill();
       ctx.fillStyle = '#ffe081';
-      roundRect(ctx, b.x - 34, wl - 56, 68 * left, 5, 2.5);
+      roundRect(ctx, b.x - 60, wl - 58, 120 * left, 7, 3.5);
       ctx.fill();
       ctx.restore();
     } else {
