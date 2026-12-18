@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=31';
+} from './data.js?v=32';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -117,8 +117,8 @@ function gearIcon(kind) {
   const paths = {
     gloves:
       '<path d="M10 27V13a2 2 0 0 1 4 0v5-8a2 2 0 0 1 4 0v8-6a2 2 0 0 1 4 0v7-3a2 2 0 0 1 4 0v11H10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 22h16" stroke="currentColor" stroke-width="1.4" opacity=".5"/>',
-    boots:
-      '<path d="M11 5v14l-3 5v3h17v-4c0-3-3-4-6-5l-3-1V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11 13h5" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
+    sneakers:
+      '<path d="M5 19c0-4 2-6 4-8l3 1 3-3 2 4 5 3c2 1 3 2 3 4v2H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 21h18M12 12l2 2M15 13l2 2" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
     jacket:
       '<path d="M12 5 5 9v7l3-1v12h16V15l3 1V9l-7-4-4 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 5l4 5 4-5M16 10v17" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
     glasses:
@@ -2583,7 +2583,13 @@ export class UI {
         this.el.underWrap.classList.toggle('hidden', !under);
       }
     }
-    if (!playing) return;
+    if (!playing) {
+      if (cache.evText !== '') {
+        cache.evText = '';
+        if (this.el.zbEvent) this.el.zbEvent.classList.add('hidden');
+      }
+      return;
+    }
     const sec = Math.max(0, Math.ceil(z.timeLeft));
     const timeText = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     if (cache.time !== timeText) {
@@ -2845,6 +2851,8 @@ export class UI {
     const game = this.game;
     const show = (game.canWalk && game.state === 'aim') || (game.isZanzibar && game.canWalk);
     this.el.walkWrap.classList.toggle('hidden', !show);
+    // Пока видна плашка «МОСТ», кнопка «ТЯНУТЬ» сдвигается вправо: они стоят рядом.
+    document.body.classList.toggle('walk-on', show);
     const zin = game.isZanzibar;
     const label = this.el.walkWrap.querySelector('.sail-label');
     if (label) label.textContent = 'МОСТ';
@@ -2871,6 +2879,9 @@ export class UI {
       s.classList.add('hidden');
     }
     if (this.el.pirateQuiz) this.el.pirateQuiz.classList.add('hidden');
+    if (this.el.zbEvent) this.el.zbEvent.classList.add('hidden');
+    if (this.zbCache) this.zbCache.evText = '';
+    document.body.classList.remove('walk-on');
     this.el.sailWrap.classList.add('hidden');
     this.el.walkWrap.classList.add('hidden');
     if (this.el.underWrap) this.el.underWrap.classList.add('hidden');

@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=31';
+import { WORLD } from './data.js?v=32';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9315,13 +9315,19 @@ export class Renderer {
     ctx.lineTo(9, -8);
     ctx.stroke();
 
-    // обувь: резиновые сапоги после покупки
-    const hasBoots = gear.has('gear_boots');
-    ctx.fillStyle = hasBoots ? '#e8c34a' : '#14201f';
+    // обувь: резиновые сапоги из «Платного скарба» или кроссовки из магазина
+    const hasBoots = gear.has('gear_boots') || game.hasGemItem('gear_boots');
+    const hasSneakers = gear.has('gear_sneakers');
+    ctx.fillStyle = hasBoots ? '#e8c34a' : hasSneakers ? '#f1f1ec' : '#14201f';
     ctx.beginPath();
     ctx.ellipse(-10, -4, 10, 5, 0, 0, TAU);
     ctx.ellipse(11, -4, 10, 5, 0, 0, TAU);
     ctx.fill();
+    if (hasSneakers && !hasBoots) {
+      ctx.fillStyle = '#2f8fbf';
+      ctx.fillRect(-18, -5, 15, 3);
+      ctx.fillRect(3, -5, 15, 3);
+    }
     if (hasBoots) {
       ctx.fillStyle = '#c9a433';
       ctx.fillRect(-17, -26, 14, 8);

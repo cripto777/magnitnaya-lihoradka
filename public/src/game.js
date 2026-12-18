@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=31';
-import { AudioKit } from './audio.js?v=31';
-import { PlayerController } from './player.js?v=31';
-import { River } from './river.js?v=31';
-import { Renderer } from './render.js?v=31';
-import { UI } from './ui.js?v=31';
+} from './data.js?v=32';
+import { AudioKit } from './audio.js?v=32';
+import { PlayerController } from './player.js?v=32';
+import { River } from './river.js?v=32';
+import { Renderer } from './render.js?v=32';
+import { UI } from './ui.js?v=32';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=31';
+} from './net.js?v=32';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -296,7 +296,10 @@ export class Game {
           this.ownedRopes = new Set(data.ownedRopes.filter((id) => ropeDef(id).id === id));
         }
         if (Array.isArray(data.ownedGear)) {
-          this.ownedGear = new Set(data.ownedGear.filter((id) => gearDef(id).id === id));
+          // Старые сапоги теперь в «Платном скарбе», но у кого они уже есть — оставляем.
+          this.ownedGear = new Set(
+            data.ownedGear.filter((id) => id === 'gear_boots' || gearDef(id).id === id)
+          );
         }
         if (Array.isArray(data.ownedVessels)) {
           this.ownedVessels = new Set(data.ownedVessels.filter((id) => vesselDef(id)));
@@ -397,7 +400,10 @@ export class Game {
 
   /** Надбавка к шансу редкой находки от кепки «Profeshional». */
   get luckBoost() {
-    return this.hasGemItem('cap_professional') ? 0.1 : 0;
+    return (
+      (this.hasGemItem('cap_professional') ? 0.1 : 0) +
+      (this.hasGemItem('flashlight') ? 0.15 : 0)
+    );
   }
 
   /** Сколько алмазов показывать в магазине. */
@@ -2762,6 +2768,7 @@ export class Game {
     return (
       WORLD.healthMax +
       (this.ownedGear.has('gear_jacket') ? 20 : 0) +
+      (this.ownedGear.has('gear_sneakers') ? 10 : 0) +
       (this.hasGemItem('food_set') ? 30 : 0) +
       (this.hasGemItem('cloak_magic') ? 20 : 0)
     );
@@ -2815,6 +2822,7 @@ export class Game {
         if (!gear) return false;
         this.ownedGear.add(id);
         if (id === 'gear_jacket') this.health = Math.min(this.maxHealth, this.health + 20);
+        if (id === 'gear_sneakers') this.health = Math.min(this.maxHealth, this.health + 10);
         this.health = Math.min(this.health, this.maxHealth);
         break;
       }
@@ -3077,7 +3085,7 @@ export class Game {
 
   /** Заброс отнимает силы. В резиновых сапогах здоровье не уменьшается. */
   spendHealthForCast() {
-    if (this.ownedGear.has('gear_boots')) return;
+    if (this.ownedGear.has('gear_boots') || this.hasGemItem('gear_boots')) return;
     if (this.hasGemItem('cloak_magic')) return;
     if (this.waterGuard) return;
     const cost = WORLD.healthPerCast;

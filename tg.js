@@ -29,6 +29,8 @@ const GEM_PACKS = [1, 10, 50, 100, 250, 500];
 export const GEM_ITEMS = {
   cap_professional: { price: 1, kind: "permanent" },
   water_live: { price: 10, kind: "charge" },
+  gear_boots: { price: 5, kind: "permanent" },
+  flashlight: { price: 5, kind: "permanent" },
   coin_bag: { price: 5, kind: "instant" },
   balloon_air: { price: 10, kind: "permanent" },
   cloak_magic: { price: 50, kind: "permanent" },

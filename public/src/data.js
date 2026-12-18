@@ -147,11 +147,11 @@ export const GEAR_ITEMS = [
     icon: 'gloves',
   },
   {
-    id: 'gear_boots',
-    name: 'Резиновые сапоги',
-    effect: 'Здоровье не тратится на заброс',
-    desc: 'В сапогах здоровье больше не уменьшается от забросов.',
-    icon: 'boots',
+    id: 'gear_sneakers',
+    name: 'Кроссовки',
+    effect: '+10 к максимуму здоровья',
+    desc: 'Удобные беговые кроссовки. Больше сил про запас.',
+    icon: 'sneakers',
   },
   {
     id: 'gear_jacket',
@@ -1106,7 +1106,7 @@ export const CATALOG = {
 
   // --- одежда ---
   gear_gloves: { kind: 'gear', price: 320, currency: 'coins', permanent: true },
-  gear_boots: { kind: 'gear', price: 450, currency: 'coins', permanent: true },
+  gear_sneakers: { kind: 'gear', price: 450, currency: 'coins', permanent: true },
   gear_jacket: { kind: 'gear', price: 800, currency: 'coins', permanent: true },
   gear_glasses: { kind: 'gear', price: 600, currency: 'coins', permanent: true },
   gear_bucket: { kind: 'gear', price: 900, currency: 'coins', permanent: true },
@@ -1175,6 +1175,24 @@ export const GEM_ITEMS = [
     charge: true,
     effect: 'полное здоровье и защита на один уровень',
     desc: 'Полностью восстанавливает здоровье. На текущем уровне здоровье больше не уменьшается, пока ты играешь в нём.',
+  },
+  {
+    id: 'gear_boots',
+    name: 'Резиновые сапоги',
+    price: 5,
+    icon: '🥾',
+    permanent: true,
+    effect: 'здоровье не тратится на заброс',
+    desc: 'В сапогах здоровье больше не уменьшается от забросов.',
+  },
+  {
+    id: 'flashlight',
+    name: 'Фонарик',
+    price: 5,
+    icon: '🔦',
+    permanent: true,
+    effect: '+15% к шансу ценной находки',
+    desc: 'Яркий луч освещает дно: редкие и ценные находки попадаются чаще.',
   },
   {
     id: 'coin_bag',

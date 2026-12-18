@@ -309,6 +309,19 @@ button {
   width: min(92vw, 380px);
 }
 
+/* Плашка «МОСТ» и кнопка «ТЯНУТЬ» стоят рядом и не перекрывают друг друга. */
+body.walk-on .pull-wrap {
+  left: calc(max(14px, env(safe-area-inset-left)) + 136px);
+  right: max(12px, env(safe-area-inset-right));
+  width: auto;
+  transform: none;
+  bottom: max(22px, env(safe-area-inset-bottom));
+}
+
+body.walk-on .pull-btn {
+  height: 56px;
+}
+
 .pull-btn {
   position: relative;
   width: 100%;
@@ -3258,7 +3271,7 @@ h2 {
 .zb-event-bottom {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 88px);
+  bottom: calc(var(--safe-bottom) + 268px);
   transform: translateX(-50%);
   z-index: 23;
   margin-top: 0;
