@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=30';
+} from './data.js?v=31';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -2569,22 +2569,56 @@ export class UI {
       ['aim', 'flying', 'sinking', 'bottom', 'retrieving', 'straining', 'snagged', 'broken', 'ice', 'zgrabbed', 'zunder'].includes(
         game.state
       );
-    panel.classList.toggle('hidden', !playing);
+    // Пишем в DOM только когда значение изменилось: иначе каждый кадр
+    // браузер пересчитывает стили, и телефон греется.
+    const cache = this.zbCache || (this.zbCache = {});
+    if (cache.playing !== playing) {
+      cache.playing = playing;
+      panel.classList.toggle('hidden', !playing);
+    }
     if (this.el.underWrap) {
       const under = game.state === 'zunder' && game.isZanzibar && z && z.under;
-      this.el.underWrap.classList.toggle('hidden', !under);
+      if (cache.under !== under) {
+        cache.under = under;
+        this.el.underWrap.classList.toggle('hidden', !under);
+      }
     }
     if (!playing) return;
     const sec = Math.max(0, Math.ceil(z.timeLeft));
-    if (this.el.zbTime) this.el.zbTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-    if (this.el.zbTide) this.el.zbTide.textContent = `${Math.round(z.tide * 100)}%`;
-    if (this.el.zbTideFill) this.el.zbTideFill.style.width = `${Math.round(z.tide * 100)}%`;
-    if (this.el.zbScore) this.el.zbScore.textContent = fmtCoins(Math.round(z.score));
-    if (this.el.zbStreak) this.el.zbStreak.textContent = `Ценные подряд: ${z.streak}/3`;
+    const timeText = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    if (cache.time !== timeText) {
+      cache.time = timeText;
+      if (this.el.zbTime) this.el.zbTime.textContent = timeText;
+    }
+    const tideText = `${Math.round(z.tide * 100)}%`;
+    if (cache.tide !== tideText) {
+      cache.tide = tideText;
+      if (this.el.zbTide) this.el.zbTide.textContent = tideText;
+      if (this.el.zbTideFill) this.el.zbTideFill.style.width = tideText;
+    }
+    const scoreText = fmtCoins(Math.round(z.score));
+    if (cache.score !== scoreText) {
+      cache.score = scoreText;
+      if (this.el.zbScore) this.el.zbScore.textContent = scoreText;
+    }
+    const streakText = `Ценные подряд: ${z.streak}/3`;
+    if (cache.streak !== streakText) {
+      cache.streak = streakText;
+      if (this.el.zbStreak) this.el.zbStreak.textContent = streakText;
+    }
     if (this.el.zbFever) {
       const fever = z.feverT > 0;
-      this.el.zbFever.classList.toggle('hidden', !fever);
-      if (fever && this.el.zbFeverTime) this.el.zbFeverTime.textContent = String(Math.ceil(z.feverT));
+      if (cache.fever !== fever) {
+        cache.fever = fever;
+        this.el.zbFever.classList.toggle('hidden', !fever);
+      }
+      if (fever) {
+        const ft = String(Math.ceil(z.feverT));
+        if (cache.feverTime !== ft) {
+          cache.feverTime = ft;
+          if (this.el.zbFeverTime) this.el.zbFeverTime.textContent = ft;
+        }
+      }
     }
     if (this.el.zbEvent) {
       let text = '';
@@ -2626,9 +2660,15 @@ export class UI {
         else if (z.chest.pool > 0) text = `🧰 СУНДУК ОТКРЫТ: загляни внутрь магнитом · ещё ${z.chest.pool} монет`;
         else text = '🧰 СУНДУК МЕРТВЕЦА пуст';
       }
-      this.el.zbEvent.classList.toggle('hidden', !text);
-      this.el.zbEvent.classList.toggle('danger', danger);
-      if (text) this.el.zbEvent.textContent = text;
+      if (cache.evText !== text) {
+        cache.evText = text;
+        this.el.zbEvent.classList.toggle('hidden', !text);
+        if (text) this.el.zbEvent.textContent = text;
+      }
+      if (cache.evDanger !== danger) {
+        cache.evDanger = danger;
+        this.el.zbEvent.classList.toggle('danger', danger);
+      }
     }
   }
 

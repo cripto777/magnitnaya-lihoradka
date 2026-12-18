@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=30';
-import { AudioKit } from './audio.js?v=30';
-import { PlayerController } from './player.js?v=30';
-import { River } from './river.js?v=30';
-import { Renderer } from './render.js?v=30';
-import { UI } from './ui.js?v=30';
+} from './data.js?v=31';
+import { AudioKit } from './audio.js?v=31';
+import { PlayerController } from './player.js?v=31';
+import { River } from './river.js?v=31';
+import { Renderer } from './render.js?v=31';
+import { UI } from './ui.js?v=31';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=30';
+} from './net.js?v=31';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -7714,7 +7714,12 @@ export class Game {
     // навсегда останавливать анимацию и оставлять игру «зависшей».
     requestAnimationFrame(this.loop);
 
-    const raw = (now - this.last) / 1000;
+    // На дисплеях 90/120 Гц лишние кадры только греют телефон: держим ~60 к/с.
+    if (this.frameGate == null) this.frameGate = 0;
+    this.frameGate += Math.max(0, now - this.last);
+    if (this.frameGate < 13.5) return;
+    const raw = this.frameGate / 1000;
+    this.frameGate = 0;
     this.last = now;
     const dt = clamp(raw || 0.016, 0.001, 0.05);
     this.dt = dt;

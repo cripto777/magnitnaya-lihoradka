@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=30';
+import { WORLD } from './data.js?v=31';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -72,7 +72,9 @@ export class Renderer {
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Ограничиваем плотность пикселей: на телефонах с DPR 3 холст всё равно
+    // огромный, а разница между 1.5 и 2 почти не видна — зато греется меньше.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     this.screenW = w;
     this.screenH = h;
@@ -4601,28 +4603,26 @@ export class Renderer {
     // тень под настилом
     ctx.fillStyle = 'rgba(40, 24, 8, 0.2)';
     ctx.fillRect(bx0, deckY + 12, bx1 - bx0, 7);
-    // сваи: на песке короче, над водой длиннее
+    // сваи: на песке короче, над водой длиннее (плоские цвета — без градиентов)
     for (let x = bx0 + 18; x < bx1; x += 46) {
       const overWater = x > scene.shoreX;
       const postH = overWater ? 48 : 30;
-      const post = ctx.createLinearGradient(x - 4, 0, x + 4, 0);
-      post.addColorStop(0, '#4a3016');
-      post.addColorStop(0.5, overWater ? '#7a5630' : '#6a4a26');
-      post.addColorStop(1, '#35220f');
-      ctx.fillStyle = post;
+      ctx.fillStyle = overWater ? '#6a4a28' : '#5d3f20';
       ctx.fillRect(x - 3.5, deckY + 4, 7, postH);
       ctx.fillStyle = 'rgba(255, 220, 160, 0.16)';
       ctx.fillRect(x - 3.5, deckY + 4, 2, postH);
+      ctx.fillStyle = 'rgba(30, 18, 6, 0.35)';
+      ctx.fillRect(x + 1.5, deckY + 4, 2, postH);
     }
     // настил из досок
     for (let x = bx0; x < bx1; x += 20) {
       const shade = Math.floor(x / 20);
-      const pg = ctx.createLinearGradient(0, deckY - 3, 0, deckY + 11);
-      pg.addColorStop(0, shade % 2 ? '#d3a468' : '#c0945a');
-      pg.addColorStop(0.55, shade % 2 ? '#a67a48' : '#986e3f');
-      pg.addColorStop(1, shade % 2 ? '#7a5630' : '#6c4b29');
-      ctx.fillStyle = pg;
+      ctx.fillStyle = shade % 2 ? '#c0945a' : '#b48a52';
       ctx.fillRect(x, deckY - 3, 18, 13);
+      ctx.fillStyle = 'rgba(255, 236, 198, 0.28)';
+      ctx.fillRect(x, deckY - 3, 18, 2);
+      ctx.fillStyle = 'rgba(70, 42, 16, 0.4)';
+      ctx.fillRect(x, deckY + 6, 18, 4);
       ctx.fillStyle = 'rgba(40, 22, 8, 0.35)';
       ctx.fillRect(x + 18, deckY - 3, 2, 13);
       // гвоздики
@@ -4650,16 +4650,23 @@ export class Renderer {
       ctx.quadraticCurveTo(x + 31, deckY - 15, x + 62, deckY - 24);
       ctx.stroke();
     }
-    // фонарики на мосту
+    // фонарики на мосту: ореол один на все фонарики, чтобы не делать градиент 5 раз за кадр
+    if (this._zbGlowY !== deckY) {
+      this._zbGlowY = deckY;
+      const gg = ctx.createRadialGradient(0, 0, 2, 0, 0, 46);
+      gg.addColorStop(0, 'rgba(255, 214, 120, 0.5)');
+      gg.addColorStop(1, 'rgba(255, 190, 90, 0)');
+      this._zbGlow = gg;
+    }
     for (const lx of [bx0 + 44, scene.shoreX - 128, scene.shoreX + 6, scene.shoreX + 150, scene.shoreX + 262]) {
       if (lx < bx0 + 20 || lx > bx1 - 24) continue;
-      const glow = ctx.createRadialGradient(lx, deckY - 42, 2, lx, deckY - 42, 46);
-      glow.addColorStop(0, 'rgba(255, 214, 120, 0.5)');
-      glow.addColorStop(1, 'rgba(255, 190, 90, 0)');
-      ctx.fillStyle = glow;
+      ctx.save();
+      ctx.translate(lx, deckY - 42);
+      ctx.fillStyle = this._zbGlow;
       ctx.beginPath();
-      ctx.arc(lx, deckY - 42, 46, 0, TAU);
+      ctx.arc(0, 0, 46, 0, TAU);
       ctx.fill();
+      ctx.restore();
       ctx.fillStyle = '#3a2a18';
       ctx.fillRect(lx - 2, deckY - 44, 4, 20);
       ctx.fillStyle = '#ffdf9a';
@@ -5961,17 +5968,17 @@ export class Renderer {
       ctx.fill();
     }
 
-    // косой ливень
+    // косой ливень: все капли одним путём и одним штрихом
     ctx.strokeStyle = 'rgba(190, 224, 244, 0.42)';
     ctx.lineWidth = 1.3;
-    for (let i = 0; i < 96; i++) {
+    ctx.beginPath();
+    for (let i = 0; i < 64; i++) {
       const x = ((i * 53 + t * 300) % (W + 120)) - 60;
       const y = ((t * 780 + i * 97) % (wl + 90)) - 20;
-      ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x - 9, y + 26);
-      ctx.stroke();
     }
+    ctx.stroke();
 
     // вспышка после удара
     if (b && b.struck) {
@@ -7488,9 +7495,17 @@ export class Renderer {
   }
 
   drawFinds(ctx, game) {
+    // Рисуем только то, что рядом с кадром: остальное всё равно за краем экрана.
+    const left = this.camX - 140;
+    const right = this.camX + this.viewW + 140;
+    const top = this.camY - 140;
+    const bottom = this.camY + this.viewH + 140;
     for (const item of game.river.items) {
       if (item.taken) continue;
       const b = item.body;
+      if (b.position.x < left || b.position.x > right || b.position.y < top || b.position.y > bottom) {
+        continue;
+      }
 
       // Пока кладоискатель высыпает клады, их ещё «нет» в воде.
       if (
