@@ -261,6 +261,19 @@ button {
   pointer-events: none;
 }
 
+/* Датчики — справа, чтобы не мешать плашке склада слева. */
+.hud-tiles:has(#weight-panel:not(.hidden)),
+.hud-tiles:has(#zanzibar-panel:not(.hidden)) {
+  left: auto;
+  right: 10px;
+  transform: none;
+  justify-content: flex-end;
+}
+
+.zanzibar-panel .tile {
+  width: clamp(34px, 11.5vw, 52px);
+}
+
 .weight-panel,
 .zanzibar-panel {
   display: flex;
@@ -2859,8 +2872,9 @@ h2 {
 
 /* Кнопка «Вынырнуть»: герой упал с моста Занзибара и сидит под водой. */
 .under-wrap {
-  left: 50%;
-  transform: translateX(-50%);
+  left: auto;
+  right: max(14px, env(safe-area-inset-right));
+  transform: none;
 }
 
 .under-btn {
