@@ -15,11 +15,12 @@ import {
   ROPES,
   WORLD,
   priceOf,
+  findDef,
   MALDIVES_HINTS,
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=38';
+} from './data.js?v=39';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -814,6 +815,10 @@ export class UI {
       shopHp: document.getElementById('shop-hp'),
       shopHpFill: document.getElementById('shop-hp-fill'),
       shopVessels: document.getElementById('shop-vessels'),
+      shopWarehouse: document.getElementById('shop-warehouse'),
+      shopWarehouseRate: document.getElementById('shop-warehouse-rate'),
+      shopWarehouseTotal: document.getElementById('shop-warehouse-total'),
+      sellAllBtn: document.getElementById('btn-sell-all'),
       shopHint: document.getElementById('shop-hint'),
       shopBack: document.getElementById('btn-shop-back'),
       shopDone: document.getElementById('btn-shop-done'),
@@ -883,6 +888,7 @@ export class UI {
       rLoot: document.getElementById('r-loot'),
       rWeight: document.getElementById('r-weight'),
       rPrice: document.getElementById('r-price'),
+      rPriceLabel: document.getElementById('r-price-label'),
       rGear: document.getElementById('r-gear'),
       rCoins: document.getElementById('r-coins'),
       rZanzibar: document.getElementById('r-zanzibar'),
@@ -1144,6 +1150,13 @@ export class UI {
         this.game.closeShop();
       }
     });
+    if (this.el.sellAllBtn) {
+      this.el.sellAllBtn.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.game.sellWarehouse();
+        this.refreshWarehouse();
+      });
+    }
     this.el.shopDone.addEventListener('click', () => this.game.closeShop());
     this.el.loadoutBack.addEventListener('click', () => {
       this.game.audio.ui();
@@ -1485,6 +1498,7 @@ export class UI {
       food: 'Еда',
       gear: 'Снаряжение',
       vessels: 'Транспорт',
+      warehouse: 'Склад',
       gems: 'Алмазы',
       paid: 'Платный скарб',
     };
@@ -1570,8 +1584,55 @@ export class UI {
       : 'Снасть надевается сразу, еда съедается сразу. Эффект еды открывается после первой покупки.';
 
     this.refreshPaid();
+    this.refreshWarehouse();
     this.updateMoney(game.coins);
     this.updateHealth();
+  }
+
+  /** Раздел «Склад»: находки, цена за штуку, сумма и «Продать всё». */
+  refreshWarehouse() {
+    const game = this.game;
+    const mult = game.dayPriceMultiplier();
+    if (this.el.shopWarehouseRate) {
+      this.el.shopWarehouseRate.textContent = `цены дня ×${mult.toFixed(2).replace('.', ',')}`;
+    }
+    const rows = [];
+    let total = 0;
+    let count = 0;
+    for (const [id, n] of game.warehouse) {
+      const def = findDef(id);
+      if (def.id !== id || !(n > 0)) continue;
+      const unit = game.warehouseUnitPrice(def);
+      const sum = unit * n;
+      total += sum;
+      count += n;
+      rows.push({ def, n, unit, sum });
+    }
+    rows.sort((a, b) => b.sum - a.sum);
+
+    if (this.el.shopWarehouse) {
+      if (!rows.length) {
+        this.el.shopWarehouse.innerHTML =
+          '<p class="wallet-empty">Склад пуст. Подними находки — они попадут сюда.</p>';
+      } else {
+        this.el.shopWarehouse.innerHTML = rows
+          .map(
+            ({ def, n, unit, sum }) => `<div class="warehouse-row">
+              <span class="warehouse-swatch" style="background:${def.color}">${def.name
+                .slice(0, 1)
+                .toUpperCase()}</span>
+              <span class="warehouse-name">${def.name}<i>${n} шт · ${coinHTML(unit)} за шт</i></span>
+              <span class="warehouse-sum">${coinHTML(sum)}</span>
+            </div>`
+          )
+          .join('');
+      }
+    }
+    if (this.el.shopWarehouseTotal) this.el.shopWarehouseTotal.textContent = fmtCoins(total);
+    if (this.el.sellAllBtn) {
+      this.el.sellAllBtn.disabled = count === 0;
+      this.el.sellAllBtn.textContent = count ? `ПРОДАТЬ ВСЁ · ${count} шт` : 'ПРОДАТЬ ВСЁ';
+    }
   }
 
   /** Алмазы, пакеты Stars и товары «Платного скарба». */
@@ -3035,7 +3096,7 @@ export class UI {
     } else if (success) {
       this.el.rTitle.textContent = 'УЛОВ!';
       this.el.rTitle.classList.add('good');
-      this.el.rSub.textContent = `Верёвка выдержала ${fmtKg(weight)} кг и улов уже в ведре.`;
+      this.el.rSub.textContent = `Верёвка выдержала ${fmtKg(weight)} кг — находки уже на складе.`;
     } else {
       this.el.rTitle.textContent = 'ВЕРЁВКА ПОРВАЛАСЬ';
       this.el.rTitle.classList.add('bad');
@@ -3049,6 +3110,9 @@ export class UI {
       </div>`;
     } else if (loot.length) {
       const sign = success ? '+' : '';
+      const dayMult = this.game.dayPriceMultiplier();
+      const priceNow = (it) =>
+        it.def.price > 0 ? Math.max(1, Math.round(it.def.price * dayMult)) : 0;
       this.el.rLoot.innerHTML = loot
         .map(
           (it) => `<div class="loot-row ${success ? '' : 'lost'}">
@@ -3059,7 +3123,9 @@ export class UI {
             <span class="loot-meta">${
               it.def.quest
                 ? `${fmtKg(it.def.weight)} кг · <b>${it.def.questLabel || 'трофей'}</b>`
-                : `${fmtKg(it.def.weight)} кг · <b>${sign}${fmtCoins(it.def.price)}</b>`
+                : `${fmtKg(it.def.weight)} кг · <b>${
+                    success ? fmtCoins(priceNow(it)) : `${sign}${fmtCoins(it.def.price)}`
+                  }</b>`
             }</span>
           </div>`
         )
@@ -3081,8 +3147,15 @@ export class UI {
 
     const gained = success && !beaver && !snag && !spill;
     this.el.rWeight.textContent = `${fmtKg(weight)} кг`;
-    this.el.rPrice.textContent = gained ? `+${fmtCoins(price)}` : '—';
-    this.el.rPrice.style.color = gained ? '' : 'var(--red)';
+    if (this.el.rPriceLabel) {
+      this.el.rPriceLabel.textContent = zanzibarRound ? 'Результат раунда' : 'На склад';
+    }
+    this.el.rPrice.textContent = zanzibarRound
+      ? fmtCoins(price)
+      : gained
+        ? `≈ ${fmtCoins(price)}`
+        : '—';
+    this.el.rPrice.style.color = gained || zanzibarRound ? '' : 'var(--red)';
     if (this.el.rCoins) this.el.rCoins.textContent = fmtCoins(coins);
 
     let gear = `Снаряжение: ${magnet.name} + ${rope.name} (${rope.length} м).`;

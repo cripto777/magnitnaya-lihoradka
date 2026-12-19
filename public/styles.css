@@ -3347,3 +3347,16 @@ h2 {
 .zanzibar-summary div { display: flex; flex-direction: column; gap: 2px; }
 .zanzibar-summary span { font-size: 11px; color: #9fc4cc; }
 .zanzibar-summary b { font-size: 14px; color: #fff2d0; }
+
+/* ================= Склад находок ================= */
+.warehouse-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; max-height: 46vh; overflow-y: auto; }
+.warehouse-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: rgba(8, 20, 27, 0.7); border: 1px solid rgba(90, 140, 165, 0.25); }
+.warehouse-swatch { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: rgba(10, 20, 26, 0.85); }
+.warehouse-name { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; color: #eaf6ff; }
+.warehouse-name i { font-style: normal; font-weight: 600; font-size: 11px; color: #a8c2cf; }
+.warehouse-sum { flex: 0 0 auto; font-size: 14px; font-weight: 800; color: var(--amber); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.warehouse-total { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 12px; border-top: 1px solid var(--line); margin-bottom: 10px; }
+.warehouse-total span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.warehouse-total b { font-size: 20px; font-weight: 800; color: var(--amber); font-variant-numeric: tabular-nums; }
+#btn-sell-all { width: 100%; }
+#btn-sell-all:disabled { opacity: 0.45; cursor: default; }

@@ -20,6 +20,7 @@ import {
   WORLD,
   START,
   foodDef,
+  findDef,
   gearDef,
   locationDef,
   magnetDef,
@@ -27,17 +28,18 @@ import {
   vesselDef,
   weatherDef,
   priceOf,
+  dayPriceMultiplier,
   CHEST_CODE,
   CHEST_REWARD,
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=38';
-import { AudioKit } from './audio.js?v=38';
-import { PlayerController } from './player.js?v=38';
-import { River } from './river.js?v=38';
-import { Renderer } from './render.js?v=38';
-import { UI } from './ui.js?v=38';
+} from './data.js?v=39';
+import { AudioKit } from './audio.js?v=39';
+import { PlayerController } from './player.js?v=39';
+import { River } from './river.js?v=39';
+import { Renderer } from './render.js?v=39';
+import { UI } from './ui.js?v=39';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +50,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=38';
+} from './net.js?v=39';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -67,6 +69,8 @@ export class Game {
     this.player = new PlayerController();
 
     this.coins = 0;
+    // Склад находок: id находки → количество. Продаётся целиком по ценам дня.
+    this.warehouse = new Map();
     this.casts = 0;
     this.bestHaul = 0;
     this.health = START.health;
@@ -283,9 +287,18 @@ export class Game {
           data.health = data.consumable.health;
           data.knownFood = data.consumable.knownFood;
           data.casts = data.consumable.casts;
+          data.warehouse = data.consumable.warehouse;
         }
 
         if (typeof data.coins === 'number') this.coins = Math.max(0, data.coins);
+        if (data.warehouse && typeof data.warehouse === 'object') {
+          this.warehouse = new Map();
+          for (const id of Object.keys(data.warehouse)) {
+            const def = findDef(id);
+            const n = Math.floor(Number(data.warehouse[id]));
+            if (def.id === id && n > 0) this.warehouse.set(id, n);
+          }
+        }
         if (typeof data.casts === 'number') this.casts = Math.max(0, data.casts);
         if (typeof data.bestHaul === 'number') this.bestHaul = Math.max(0, data.bestHaul);
         if (typeof data.health === 'number') this.health = clamp(data.health, 0, 999);
@@ -721,12 +734,13 @@ export class Game {
         stats: this.locationStats,
       },
 
-      // Расходуемое: деньги, здоровье, съеденная еда, счётчики.
+      // Расходуемое: деньги, здоровье, съеденная еда, счётчики, склад.
       consumable: {
         coins: this.coins,
         health: this.health,
         knownFood: [...this.knownFood],
         casts: this.casts,
+        warehouse: Object.fromEntries(this.warehouse),
       },
 
       bestHaul: this.bestHaul,
@@ -746,6 +760,63 @@ export class Game {
     }
     // В Telegram то же сохранение уходит на сервер.
     scheduleSave(payload);
+  }
+
+  // =========================================================================
+  //  Склад находок и цены дня
+  // =========================================================================
+
+  /** Общий для всех множитель цен на сегодня (0.80–1.40). */
+  dayPriceMultiplier() {
+    return dayPriceMultiplier();
+  }
+
+  /** Цена находки на сегодня, за одну штуку. */
+  warehouseUnitPrice(def) {
+    const base = Number(def && def.price) || 0;
+    if (base <= 0) return 0;
+    return Math.max(1, Math.round(base * this.dayPriceMultiplier()));
+  }
+
+  /** Положить улов на склад. times — сколько раз (двойная добыча). */
+  storeHaul(haul, times = 1) {
+    let count = 0;
+    let value = 0;
+    for (const it of haul || []) {
+      const def = it.def;
+      if (!def || !(def.price > 0)) continue;
+      const n = Math.max(1, Math.floor(times));
+      this.warehouse.set(def.id, (this.warehouse.get(def.id) || 0) + n);
+      count += n;
+      value += this.warehouseUnitPrice(def) * n;
+    }
+    return { count, value };
+  }
+
+  /** Продать всё со склада по ценам дня. Возвращает выручку. */
+  sellWarehouse() {
+    let total = 0;
+    let items = 0;
+    for (const [id, n] of this.warehouse) {
+      const def = findDef(id);
+      if (def.id !== id || !(n > 0)) continue;
+      total += this.warehouseUnitPrice(def) * n;
+      items += n;
+    }
+    if (!items) {
+      if (this.ui) this.ui.toast('Склад пуст', 1600);
+      return 0;
+    }
+    this.coins += total;
+    this.warehouse.clear();
+    this.save();
+    if (this.ui) this.ui.updateMoney(this.coins);
+    if (this.ui) {
+      this.ui.toast(`Продано: ${items} шт. +${total.toLocaleString('ru-RU')} монет`, 2400);
+    }
+    this.audio.buy();
+    this.haptic('success');
+    return total;
   }
 
   get location() {
@@ -5869,7 +5940,7 @@ export class Game {
       }
       if (ids.includes('item_bottle_net')) {
         q.bottles = true;
-        price += 700;
+        bonus += 700;
         notes.push('Задание выполнено: в сетке с бутылками нашлись золотые монеты — +700 монет.');
       }
     }
@@ -6033,14 +6104,18 @@ export class Game {
       notes.push('Утка уселась на магнит — улов сорвался и ушёл обратно на дно.');
     }
 
-    if (this.doubleActive) {
+    const doubled = this.doubleActive;
+    if (doubled) {
       price *= 2;
-      notes.push('Двойная добыча: монеты удвоены!');
+      bonus *= 2;
+      notes.push('Двойная добыча: улов и монеты удвоены!');
     }
+    // Находки идут на склад, а монеты — только особые надбавки (горшочек, сетка).
+    const stored = this.storeHaul(this.haul, doubled ? 2 : 1);
     if (this.isZanzibar) this.zanzibarOnCast(this.haul, price, weight);
     const note = notes.join(' ');
 
-    this.coins += price;
+    if (bonus > 0) this.coins += bonus;
     this.bestHaul = Math.max(this.bestHaul, weight);
     const locId = this.location.id;
     const stat = this.locationStats[locId] || { best: 0, casts: 0 };
@@ -6057,7 +6132,7 @@ export class Game {
     this.ui.setPull('hidden');
     this.ui.setWeight(0, this.ropeCapacity, false);
     if (this.isZanzibar && this.zanzibar && this.zanzibar.active) {
-      this.zanzibarAfterCast(this.haul, price, note);
+      this.zanzibarAfterCast(this.haul, stored.value, note);
       return;
     }
     this.ui.showResult({
@@ -6067,7 +6142,7 @@ export class Game {
       snag: false,
       loot: this.haul,
       weight,
-      price,
+      price: stored.value,
       magnet: this.player.magnet,
       rope: this.player.rope,
       lostCost: 0,
@@ -6104,8 +6179,8 @@ export class Game {
     const short = names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', ');
     const gain = Math.round(price);
     let msg;
-    if (gain > 0) msg = `+${gain.toLocaleString('ru-RU')} 🪙${short ? ` · ${short}` : ''}`;
-    else if (short) msg = short;
+    if (gain > 0) msg = `На склад: ${gain.toLocaleString('ru-RU')} 🪙${short ? ` · ${short}` : ''}`;
+    else if (short) msg = `На склад: ${short}`;
     else msg = 'Пусто — магнит вернулся без добычи';
     this.ui.toast(msg, 2600);
     if (this.scene && gain > 0) {

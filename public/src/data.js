@@ -1353,6 +1353,22 @@ export function findDef(id) {
   return BY_ID[id] || FINDS[0];
 }
 
+// Множитель цен склада на день. Одинаков для всех игроков: считается от
+// даты по UTC, шаг 0.05, диапазон 0.80–1.40. Один множитель на весь день.
+export function dayPriceMultiplier(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    d.getUTCDate()
+  ).padStart(2, '0')}`;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const steps = 12; // 0.80 + 12 * 0.05 = 1.40
+  return 0.8 + ((h >>> 0) % (steps + 1)) * 0.05;
+}
+
 export function locationDef(id) {
   return LOCATIONS.find((l) => l.id === id) || LOCATIONS[0];
 }

@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=38" />
+    <link rel="stylesheet" href="styles.css?v=39" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -238,6 +238,11 @@
               <span class="shop-section-text"><b>Транспорт</b><i>дальше и глубже</i></span>
               <span class="shop-section-arrow">›</span>
             </button>
+            <button class="shop-section-btn" type="button" data-shop-cat="warehouse">
+              <span class="shop-section-icon">📦</span>
+              <span class="shop-section-text"><b>Склад</b><i>находки и продажа</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
             <button class="shop-section-btn" type="button" data-shop-cat="gems">
               <span class="shop-section-icon">💎</span>
               <span class="shop-section-text"><b>Алмазы</b><i>пополнить за Telegram Stars</i></span>
@@ -280,6 +285,14 @@
             <div class="pick-group" data-shop-group="vessels">
               <div class="pick-head"><h3>Транспорт</h3><span class="dim">дальше и глубже</span></div>
               <div class="vessel-list" id="shop-vessels"></div>
+            </div>
+
+            <div class="pick-group" data-shop-group="warehouse">
+              <div class="pick-head"><h3>Склад</h3><span class="dim" id="shop-warehouse-rate"></span></div>
+              <p class="paid-note">Находки после заброса лежат здесь. Цена меняется каждый день и одна для всех игроков.</p>
+              <div class="warehouse-list" id="shop-warehouse"></div>
+              <div class="warehouse-total"><span>Всего на складе</span><b id="shop-warehouse-total">0</b></div>
+              <button class="primary-btn" id="btn-sell-all" type="button">ПРОДАТЬ ВСЁ</button>
             </div>
 
             <div class="pick-group" data-shop-group="gems">
@@ -375,7 +388,7 @@
 
           <div class="result-total">
             <div><span class="dim">Вес улова</span><b id="r-weight">0 кг</b></div>
-            <div><span class="dim">Выручка</span><b id="r-price">0</b></div>
+            <div><span class="dim" id="r-price-label">На склад</span><b id="r-price">0</b></div>
           </div>
 
           <div id="r-zanzibar" class="zanzibar-summary hidden"></div>
@@ -1053,6 +1066,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=38"></script>
+    <script type="module" src="src/main.js?v=39"></script>
   </body>
 </html>
