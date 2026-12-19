@@ -19,7 +19,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=35';
+} from './data.js?v=38';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -846,6 +846,7 @@ export class UI {
       walkRight: document.getElementById('btn-walk-right'),
       underWrap: document.getElementById('under-wrap'),
       surfaceBtn: document.getElementById('btn-surface'),
+      exitMapBtn: document.getElementById('btn-exit-map'),
       rNote: document.getElementById('r-note'),
       crossBtn: document.getElementById('btn-cross'),
       riddleBtn: document.getElementById('btn-riddle'),
@@ -1157,6 +1158,12 @@ export class UI {
       this.game.audio.ui();
       this.game.toMap();
     });
+    if (this.el.exitMapBtn) {
+      this.el.exitMapBtn.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.game.toMap();
+      });
+    }
 
     this.el.pullBtn.addEventListener('click', () => {
       this.game.audio.unlock();
@@ -2583,6 +2590,13 @@ export class UI {
         this.el.underWrap.classList.toggle('hidden', !under);
       }
     }
+    if (this.el.exitMapBtn) {
+      const exitShow = !!(game.isZanzibar && z && z.active && game.state === 'aim' && !game.isReading);
+      if (cache.exit !== exitShow) {
+        cache.exit = exitShow;
+        this.el.exitMapBtn.classList.toggle('hidden', !exitShow);
+      }
+    }
     if (!playing) {
       if (cache.evText !== '') {
         cache.evText = '';
@@ -2891,12 +2905,14 @@ export class UI {
       this.zbCache.evText = '';
       this.zbCache.evUntil = 0;
       this.zbCache.evVisible = false;
+      this.zbCache.exit = false;
     }
     document.body.classList.remove('walk-on');
     this.el.sailWrap.classList.add('hidden');
     this.el.walkWrap.classList.add('hidden');
     if (this.el.underWrap) this.el.underWrap.classList.add('hidden');
     if (this.el.diveWrap) this.el.diveWrap.classList.add('hidden');
+    if (this.el.exitMapBtn) this.el.exitMapBtn.classList.add('hidden');
     if (this.el.readingBanner) this.el.readingBanner.classList.add('hidden');
     this.readingShown = 0;
   }

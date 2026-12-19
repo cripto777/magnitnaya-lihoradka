@@ -2781,6 +2781,36 @@ h2 {
   box-shadow: 0 6px 18px rgba(240, 184, 74, 0.35);
 }
 
+/* Кнопка «Выйти на карту»: справа внизу перед забросом на Занзибаре. */
+.exit-map-btn {
+  position: fixed;
+  z-index: 24;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  height: 56px;
+  padding: 0 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 20, 27, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #d7e6ec;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+
+.exit-map-btn:active {
+  background: rgba(24, 48, 60, 0.85);
+}
+
+/* Если видна кнопка «Нырнуть», «Выйти на карту» встаёт над ней. */
+.dive-wrap:not(.hidden) ~ .exit-map-btn,
+.dive-wrap:not(.hidden) ~ .under-wrap ~ .exit-map-btn {
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 64px);
+}
+
 /* Кнопка «Вынырнуть»: герой упал с моста Занзибара и сидит под водой. */
 .under-wrap {
   left: 50%;

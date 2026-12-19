@@ -32,12 +32,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=35';
-import { AudioKit } from './audio.js?v=35';
-import { PlayerController } from './player.js?v=35';
-import { River } from './river.js?v=35';
-import { Renderer } from './render.js?v=35';
-import { UI } from './ui.js?v=35';
+} from './data.js?v=38';
+import { AudioKit } from './audio.js?v=38';
+import { PlayerController } from './player.js?v=38';
+import { River } from './river.js?v=38';
+import { Renderer } from './render.js?v=38';
+import { UI } from './ui.js?v=38';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -48,7 +48,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=35';
+} from './net.js?v=38';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -6056,6 +6056,10 @@ export class Game {
     this.ui.updateMoney(this.coins);
     this.ui.setPull('hidden');
     this.ui.setWeight(0, this.ropeCapacity, false);
+    if (this.isZanzibar && this.zanzibar && this.zanzibar.active) {
+      this.zanzibarAfterCast(this.haul, price, note);
+      return;
+    }
     this.ui.showResult({
       success: true,
       empty: this.haul.length === 0 && !this.beaverDropped,
@@ -6081,6 +6085,36 @@ export class Game {
     if (note) this.ui.refreshLoadout();
 
     if (this.haul.length) {
+      this.audio.success();
+      this.haptic('success');
+    } else {
+      this.audio.fail();
+    }
+  }
+
+  /** Занзибар: короткая сводка заброса и сразу новый прицел, без экрана итога. */
+  zanzibarAfterCast(haul, price, note) {
+    const loot = haul || [];
+    const byName = new Map();
+    for (const it of loot) {
+      const name = it.def.name;
+      if (!byName.has(name) || byName.get(name) < (it.def.price || 0)) byName.set(name, it.def.price || 0);
+    }
+    const names = [...byName.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
+    const short = names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', ');
+    const gain = Math.round(price);
+    let msg;
+    if (gain > 0) msg = `+${gain.toLocaleString('ru-RU')} 🪙${short ? ` · ${short}` : ''}`;
+    else if (short) msg = short;
+    else msg = 'Пусто — магнит вернулся без добычи';
+    this.ui.toast(msg, 2600);
+    if (this.scene && gain > 0) {
+      this.addText(this.scene.handX, this.scene.handY - 44, `+${gain.toLocaleString('ru-RU')}`, '#ffd257', 18, 1.8);
+    }
+    this.haul = [];
+    this.attachedWeight = 0;
+    this.resumePlay();
+    if (loot.length) {
       this.audio.success();
       this.haptic('success');
     } else {
@@ -6334,6 +6368,17 @@ export class Game {
       this.pendingFail.note =
         'Глиняная табличка снята с колеса. Открой её и разгадай загадку.';
       this.pendingFail.spill = false;
+    }
+    // Занзибар: раунд идёт по времени, поэтому после обрыва сразу новый прицел.
+    if (this.isZanzibar && this.zanzibar && this.zanzibar.active) {
+      this.ropeBroken = false;
+      this.haul = [];
+      this.attachedWeight = 0;
+      this.ui.toast('Верёвка порвалась! Улов остался на дне', 2600);
+      this.resumePlay();
+      this.audio.fail();
+      this.haptic('error');
+      return;
     }
     this.state = 'result';
     this.magnet.visible = false;
