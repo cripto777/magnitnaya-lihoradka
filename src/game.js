@@ -34,12 +34,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=39';
-import { AudioKit } from './audio.js?v=39';
-import { PlayerController } from './player.js?v=39';
-import { River } from './river.js?v=39';
-import { Renderer } from './render.js?v=39';
-import { UI } from './ui.js?v=39';
+} from './data.js?v=42';
+import { AudioKit } from './audio.js?v=42';
+import { PlayerController } from './player.js?v=42';
+import { River } from './river.js?v=42';
+import { Renderer } from './render.js?v=42';
+import { UI } from './ui.js?v=42';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -50,7 +50,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=39';
+} from './net.js?v=42';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -793,6 +793,19 @@ export class Game {
     return { count, value };
   }
 
+  /** Сколько лежит на складе по ценам дня: количество и сумма. */
+  warehouseTotals() {
+    let count = 0;
+    let total = 0;
+    for (const [id, n] of this.warehouse) {
+      const def = findDef(id);
+      if (def.id !== id || !(n > 0)) continue;
+      total += this.warehouseUnitPrice(def) * n;
+      count += n;
+    }
+    return { count, total };
+  }
+
   /** Продать всё со склада по ценам дня. Возвращает выручку. */
   sellWarehouse() {
     let total = 0;
@@ -1380,7 +1393,7 @@ export class Game {
     const toX = chest
       ? clamp(chest.x - 150, s.shoreX + 70, s.worldW - 90)
       : s.shoreX + 180;
-    z.under = { t: 0, dur: 1.15, k: 0, x: fromX, fromX, toX, bubbleT: 0 };
+    z.under = { t: 0, dur: 1.15, k: 0, x: fromX, fromX, toX, bubbleT: 0, dir: 1 };
     this.magnet.visible = false;
     this.addSplash(fromX, s.waterY, 1.2);
     this.addText(fromX, s.waterY - 48, 'БУЛТЫХ!', '#bfeaff', 18, 1.8);
@@ -1399,7 +1412,13 @@ export class Game {
     u.t = Math.min(1, u.t + dt / u.dur);
     u.k = u.t;
     const ease = u.t * u.t * (3 - 2 * u.t);
-    u.x = lerp(u.fromX, u.toX, ease);
+    if (u.t < 1) {
+      u.x = lerp(u.fromX, u.toX, ease);
+    } else if (this.walkDir) {
+      // Под водой можно плыть влево и вправо: только осмотреться.
+      u.x = clamp(u.x + this.walkDir * 160 * dt, s.shoreX + 60, s.worldW - 60);
+      u.dir = this.walkDir < 0 ? -1 : 1;
+    }
     this.applyLocationGeometry();
     u.bubbleT -= dt;
     if (u.bubbleT <= 0) {
@@ -2819,6 +2838,7 @@ export class Game {
   get canWalk() {
     if (this.location.id === 'amsterdam' && this.quest.crossed && !this.aboard) return true;
     if (this.isZanzibar && this.zanzibar && this.zanzibar.active && !this.aboard) {
+      if (this.state === 'zunder' && this.zanzibar.under) return true;
       return [
         'aim',
         'flying',
@@ -3478,6 +3498,7 @@ export class Game {
       s.feetY = s.bankY;
       if (this.state === 'zunder' && u) {
         s.playerX = u.x;
+        s.facing = u.dir < 0 ? -1 : 1;
         const kk = u.k * u.k * (3 - 2 * u.k);
         s.feetY = lerp(s.bankY - 2, s.bedY - 6, kk);
       }

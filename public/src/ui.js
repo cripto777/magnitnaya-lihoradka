@@ -20,7 +20,7 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=39';
+} from './data.js?v=42';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -731,6 +731,11 @@ export class UI {
       hudHp: document.getElementById('hud-hp'),
       hudHpFill: document.getElementById('hud-hp-fill'),
       hudWeather: document.getElementById('hud-weather'),
+      hudWarehouse: document.getElementById('hud-warehouse'),
+      hudWarehouseTotal: document.getElementById('hud-warehouse-total'),
+      mapWarehouse: document.getElementById('map-warehouse'),
+      mapWarehouseTotal: document.getElementById('map-warehouse-total'),
+      lWarehouse: document.getElementById('l-warehouse'),
       weatherCard: document.getElementById('l-weather'),
       soundBtn: document.getElementById('btn-sound'),
       gearBtn: document.getElementById('btn-gear'),
@@ -803,6 +808,10 @@ export class UI {
       resetNo: document.getElementById('btn-reset-no'),
 
       shop: document.getElementById('screen-shop'),
+      shopTabs: document.getElementById('shop-tabs'),
+      shopSwitch: document.getElementById('btn-shop-switch'),
+      shopHealth: document.getElementById('shop-health'),
+      shopWarehousePage: document.getElementById('shop-warehouse-page'),
       shopMenu: document.getElementById('shop-menu'),
       shopCategory: document.getElementById('shop-category'),
       shopCatTitle: document.getElementById('shop-cat-title'),
@@ -1012,6 +1021,18 @@ export class UI {
     bindWalk(this.el.walkLeft, -1);
     bindWalk(this.el.walkRight, 1);
 
+    // Склад из шапки HUD и с карты: открываем вкладку склада в магазине.
+    for (const btn of [this.el.hudWarehouse, this.el.mapWarehouse]) {
+      if (btn) {
+        btn.addEventListener('click', () => {
+          this.game.audio.ui();
+          this.game.openShop();
+          this.shopCat = 'warehouse';
+          this.refreshShop();
+        });
+      }
+    }
+
     // Кошелёк из магазина: нажатие на монеты или алмазы открывает кошелёк.
     for (const btn of [this.el.shopMoneyBtn, this.el.shopGemsBtn]) {
       if (btn) {
@@ -1125,6 +1146,22 @@ export class UI {
       });
     }
     this.el.loadoutShop.addEventListener('click', () => this.game.openShop());
+    if (this.el.shopTabs) {
+      this.el.shopTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-shop-tab]');
+        if (!tab) return;
+        this.game.audio.ui();
+        this.shopCat = tab.dataset.shopTab === 'warehouse' ? 'warehouse' : '';
+        this.refreshShop();
+      });
+    }
+    if (this.el.shopSwitch) {
+      this.el.shopSwitch.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.shopCat = this.shopCat === 'warehouse' ? '' : 'warehouse';
+        this.refreshShop();
+      });
+    }
     if (this.el.shopMenu) {
       this.el.shopMenu.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-shop-cat]');
@@ -1284,7 +1321,17 @@ export class UI {
     this.el.mapMoney.textContent = text;
     this.el.shopMoney.textContent = text;
     this.el.money.textContent = text;
+    this.updateWarehouseTotals();
     this.updateGems();
+  }
+
+  /** Сумма на складе в шапке HUD, на карте и в снаряжении. */
+  updateWarehouseTotals() {
+    const { total } = this.game.warehouseTotals();
+    const text = fmtCoins(total);
+    if (this.el.hudWarehouseTotal) this.el.hudWarehouseTotal.textContent = text;
+    if (this.el.mapWarehouseTotal) this.el.mapWarehouseTotal.textContent = text;
+    if (this.el.lWarehouse) this.el.lWarehouse.textContent = text;
   }
 
   // --- кошелёк ------------------------------------------------------------
@@ -1502,8 +1549,18 @@ export class UI {
       gems: 'Алмазы',
       paid: 'Платный скарб',
     };
+    const wh = cat === 'warehouse';
+    const openSection = Boolean(cat) && !wh;
     if (this.el.shopMenu) this.el.shopMenu.classList.toggle('hidden', Boolean(cat));
-    if (this.el.shopCategory) this.el.shopCategory.classList.toggle('hidden', !cat);
+    if (this.el.shopCategory) this.el.shopCategory.classList.toggle('hidden', !openSection);
+    if (this.el.shopWarehousePage) this.el.shopWarehousePage.classList.toggle('hidden', !wh);
+    if (this.el.shopHealth) this.el.shopHealth.classList.toggle('hidden', wh);
+    if (this.el.shopTabs) {
+      for (const tab of this.el.shopTabs.querySelectorAll('[data-shop-tab]')) {
+        tab.classList.toggle('active', tab.dataset.shopTab === (wh ? 'warehouse' : 'shop'));
+      }
+    }
+    if (this.el.shopSwitch) this.el.shopSwitch.textContent = wh ? '←' : '→';
     if (this.el.shopCatTitle) this.el.shopCatTitle.textContent = titles[cat] || '';
     if (this.el.shop) {
       for (const group of this.el.shop.querySelectorAll('[data-shop-group]')) {
@@ -2936,18 +2993,19 @@ export class UI {
     // Пока видна плашка «МОСТ», кнопка «ТЯНУТЬ» сдвигается вправо: они стоят рядом.
     document.body.classList.toggle('walk-on', show);
     const zin = game.isZanzibar;
+    const under = game.state === 'zunder' && game.isZanzibar && game.zanzibar && game.zanzibar.under;
     const label = this.el.walkWrap.querySelector('.sail-label');
-    if (label) label.textContent = 'МОСТ';
+    if (label) label.textContent = under ? 'ПЛЫТЬ' : 'МОСТ';
     if (this.el.walkLeft) {
       this.el.walkLeft.setAttribute(
         'aria-label',
-        zin ? 'Идти по мосту влево — дальше от воды' : 'Идти по мосту влево'
+        under ? 'Плыть влево' : zin ? 'Идти по мосту влево — дальше от воды' : 'Идти по мосту влево'
       );
     }
     if (this.el.walkRight) {
       this.el.walkRight.setAttribute(
         'aria-label',
-        zin ? 'Идти по мосту вправо — к морю' : 'Идти по мосту вправо'
+        under ? 'Плыть вправо' : zin ? 'Идти по мосту вправо — к морю' : 'Идти по мосту вправо'
       );
     }
   }

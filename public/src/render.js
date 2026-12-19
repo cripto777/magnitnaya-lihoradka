@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=39';
+import { WORLD } from './data.js?v=42';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9509,6 +9509,7 @@ export class Renderer {
     ctx.ellipse(sx + 4, scene.bedY + 2, 42, 7, 0, 0, TAU);
     ctx.fill();
     ctx.translate(sx, sy - 26 + bob);
+    if (u.dir < 0) ctx.scale(-1, 1);
     ctx.rotate(-0.1 + (1 - k) * 0.5);
     // ноги
     ctx.strokeStyle = '#2b3b3f';

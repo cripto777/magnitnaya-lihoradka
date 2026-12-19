@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=39" />
+    <link rel="stylesheet" href="styles.css?v=42" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -34,6 +34,13 @@
           </div>
           <div class="chip loc" id="hud-location"></div>
           <div class="chip weather" id="hud-weather"></div>
+          <button class="chip wh" id="hud-warehouse" type="button" aria-label="Склад">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+            </svg>
+            <span>склад</span>
+            <b id="hud-warehouse-total">0</b>
+          </button>
           <div class="chip gear" id="hud-gear"></div>
         </div>
         <div class="hud-right">
@@ -173,6 +180,13 @@
           <div class="map-progress">
             <span id="map-progress">Открыто 1 из 7</span>
             <span class="dim" id="map-boat"></span>
+            <button type="button" class="wh-pill" id="map-warehouse" aria-label="Склад">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+              </svg>
+              <span>склад</span>
+              <b id="map-warehouse-total">0</b>
+            </button>
           </div>
 
           <div class="route" id="route"></div>
@@ -189,23 +203,31 @@
       <!-- ================= МАГАЗИН ================= -->
       <section id="screen-shop" class="screen hidden">
         <div class="panel shop-panel">
-          <header class="sub-head">
+          <header class="sub-head shop-head">
             <button class="back-btn" id="btn-shop-back" aria-label="Назад">←</button>
-            <div class="sub-title">
-              <p class="overline">Снабжение</p>
-              <h2>МАГАЗИН</h2>
-            </div>
-            <div class="wallet-pair">
-              <button type="button" class="wallet small wallet-btn" id="shop-money-btn" aria-label="Открыть кошелёк — монеты">
-                <span class="coin"></span><b id="shop-money">0</b>
+            <div class="shop-tabs" id="shop-tabs">
+              <button class="shop-tab active" type="button" data-shop-tab="shop">
+                <span class="overline">Снабжение</span>
+                <b>МАГАЗИН</b>
               </button>
-              <button type="button" class="wallet small gems wallet-btn" id="shop-gems-btn" aria-label="Открыть кошелёк — алмазы">
-                <span>💎</span><b id="shop-gems">0</b>
+              <button class="shop-tab" type="button" data-shop-tab="warehouse">
+                <span class="overline">Обмен</span>
+                <b>СКЛАД</b>
               </button>
             </div>
+            <button class="back-btn shop-tab-next" id="btn-shop-switch" type="button" aria-label="Склад">→</button>
           </header>
 
-          <div class="health-block">
+          <div class="shop-wallets">
+            <button type="button" class="wallet small wallet-btn" id="shop-money-btn" aria-label="Открыть кошелёк — монеты">
+              <span class="coin"></span><b id="shop-money">0</b>
+            </button>
+            <button type="button" class="wallet small gems wallet-btn" id="shop-gems-btn" aria-label="Открыть кошелёк — алмазы">
+              <span>💎</span><b id="shop-gems">0</b>
+            </button>
+          </div>
+
+          <div class="health-block" id="shop-health">
             <div class="health-head"><span>Здоровье</span><b id="shop-hp">100 / 100</b></div>
             <div class="health-track"><b id="shop-hp-fill"></b></div>
             <p class="health-hint">Каждый заброс тратит силы. Еда восполняет их.</p>
@@ -236,11 +258,6 @@
             <button class="shop-section-btn" type="button" data-shop-cat="vessels">
               <span class="shop-section-icon">🚤</span>
               <span class="shop-section-text"><b>Транспорт</b><i>дальше и глубже</i></span>
-              <span class="shop-section-arrow">›</span>
-            </button>
-            <button class="shop-section-btn" type="button" data-shop-cat="warehouse">
-              <span class="shop-section-icon">📦</span>
-              <span class="shop-section-text"><b>Склад</b><i>находки и продажа</i></span>
               <span class="shop-section-arrow">›</span>
             </button>
             <button class="shop-section-btn" type="button" data-shop-cat="gems">
@@ -287,14 +304,6 @@
               <div class="vessel-list" id="shop-vessels"></div>
             </div>
 
-            <div class="pick-group" data-shop-group="warehouse">
-              <div class="pick-head"><h3>Склад</h3><span class="dim" id="shop-warehouse-rate"></span></div>
-              <p class="paid-note">Находки после заброса лежат здесь. Цена меняется каждый день и одна для всех игроков.</p>
-              <div class="warehouse-list" id="shop-warehouse"></div>
-              <div class="warehouse-total"><span>Всего на складе</span><b id="shop-warehouse-total">0</b></div>
-              <button class="primary-btn" id="btn-sell-all" type="button">ПРОДАТЬ ВСЁ</button>
-            </div>
-
             <div class="pick-group" data-shop-group="gems">
               <div class="pick-head"><h3>💎 Алмазы</h3><span class="dim">1 ⭐ = 1 💎</span></div>
               <p class="paid-note">Пополни алмазы за Telegram Stars. Алмазы хранятся на сервере и не сгорают.</p>
@@ -307,6 +316,14 @@
               <div class="god-banner hidden" id="shop-god">👑 Режим БОГ: всё выдаётся бесплатно для проверки</div>
               <div class="paid-list" id="shop-paid"></div>
             </div>
+          </div>
+
+          <div class="shop-warehouse-page hidden" id="shop-warehouse-page">
+            <div class="pick-head"><h3>Склад</h3><span class="dim" id="shop-warehouse-rate"></span></div>
+            <p class="paid-note">Находки после заброса лежат здесь. Цена меняется каждый день и одна для всех игроков.</p>
+            <div class="warehouse-list" id="shop-warehouse"></div>
+            <div class="warehouse-total"><span>Всего на складе</span><b id="shop-warehouse-total">0</b></div>
+            <button class="primary-btn" id="btn-sell-all" type="button">ПРОДАТЬ ВСЁ</button>
           </div>
 
           <div class="panel-cta">
@@ -333,6 +350,7 @@
 
           <div class="stats-strip">
             <div><span class="dim">Кошелёк</span><b id="l-money">0</b></div>
+            <div><span class="dim">Склад</span><b id="l-warehouse">0</b></div>
             <div><span class="dim">Лучший улов</span><b id="l-loc-best">—</b></div>
             <div><span class="dim">Забросов</span><b id="l-casts">0</b></div>
           </div>
@@ -1053,12 +1071,14 @@
         aria-labelledby="wallet-title"
       >
         <div class="reset-card wallet-card">
-          <p class="overline">Кошелёк</p>
-          <h2 id="wallet-title">ЧТО ЕСТЬ</h2>
-          <div id="wallet-body" class="wallet-body"></div>
-          <div class="reset-actions">
-            <button id="btn-wallet-close" class="primary-btn" type="button">ЗАКРЫТЬ</button>
+          <div class="wallet-head">
+            <button id="btn-wallet-close" class="back-btn" type="button" aria-label="Назад">←</button>
+            <div class="wallet-head-title">
+              <p class="overline">Кошелёк</p>
+              <h2 id="wallet-title">ЧТО ЕСТЬ</h2>
+            </div>
           </div>
+          <div id="wallet-body" class="wallet-body"></div>
         </div>
       </div>
 
@@ -1066,6 +1086,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=39"></script>
+    <script type="module" src="src/main.js?v=42"></script>
   </body>
 </html>

@@ -146,6 +146,52 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* Склад в шапке: сумма находок по ценам дня. */
+.chip.wh {
+  pointer-events: auto;
+  background: #0b2238;
+  border-color: #1b3a57;
+  color: #e9f3f7;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.chip.wh svg {
+  color: #9fc4d8;
+  flex: none;
+}
+
+.chip.wh b {
+  color: var(--amber);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  margin-left: auto;
+  border-radius: 9px;
+  background: #0b2238;
+  border: 1px solid #1b3a57;
+  color: #e9f3f7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wh-pill svg {
+  color: #9fc4d8;
+}
+
+.wh-pill b {
+  color: var(--amber);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 .chip .coin {
   display: inline-grid;
   place-items: center;
@@ -3253,6 +3299,15 @@ h2 {
 
 /* ================= Кошелёк ================= */
 /* ================= Разделы магазина ================= */
+.shop-head { gap: 8px; }
+.shop-tabs { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.shop-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 8px 6px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; opacity: 0.55; }
+.shop-tab .overline { margin: 0; font-size: 9px; }
+.shop-tab b { font-size: 15px; font-weight: 900; letter-spacing: 0.04em; color: var(--cream); white-space: nowrap; }
+.shop-tab.active { opacity: 1; border-color: rgba(255, 181, 69, 0.4); background: rgba(255, 181, 69, 0.08); }
+.shop-tab-next { font-size: 18px; }
+.shop-wallets { display: flex; gap: 8px; justify-content: center; margin: 0 0 10px; }
+.shop-wallets .wallet { margin-left: 0; align-self: center; }
 .shop-menu { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .shop-section-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(120, 190, 255, 0.28); background: rgba(12, 30, 42, 0.72); color: #eaf6ff; font: inherit; text-align: left; cursor: pointer; }
 .shop-section-btn:active { transform: scale(0.98); }
@@ -3267,7 +3322,10 @@ h2 {
 .wallet-btn { cursor: pointer; font: inherit; color: inherit; text-align: right; appearance: none; -webkit-appearance: none; }
 .wallet-btn:active { transform: scale(0.97); }
 .wallet-modal .wallet-card { max-height: 86vh; overflow-y: auto; text-align: left; }
-.wallet-modal .wallet-card h2 { text-align: left; }
+.wallet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.wallet-head-title { flex: 1 1 auto; min-width: 0; text-align: right; }
+.wallet-head .overline { margin: 0; }
+.wallet-modal .wallet-card .wallet-head h2 { margin: 0; text-align: right; }
 .wallet-balance { display: flex; gap: 10px; margin: 4px 0 10px; }
 .wallet-bal-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; border-radius: 13px; background: rgba(255, 181, 69, 0.09); border: 1px solid rgba(255, 181, 69, 0.26); font: inherit; color: inherit; cursor: pointer; appearance: none; -webkit-appearance: none; }
 .wallet-bal-item:active { transform: scale(0.98); }
