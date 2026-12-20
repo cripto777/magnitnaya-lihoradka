@@ -34,12 +34,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=44';
-import { AudioKit } from './audio.js?v=44';
-import { PlayerController } from './player.js?v=44';
-import { River } from './river.js?v=44';
-import { Renderer } from './render.js?v=44';
-import { UI } from './ui.js?v=44';
+} from './data.js?v=48';
+import { AudioKit } from './audio.js?v=48';
+import { PlayerController } from './player.js?v=48';
+import { River } from './river.js?v=48';
+import { Renderer } from './render.js?v=48';
+import { UI } from './ui.js?v=48';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -50,7 +50,7 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=44';
+} from './net.js?v=48';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -696,7 +696,8 @@ export class Game {
   // «Начать сначала»: стираем сейв этого устройства и поднимаем игру заново.
   // Перезагрузка гарантирует чистое состояние всех сцен и кладов, без хвостов
   // от старой партии в памяти.
-  startOver() {
+  async startOver() {
+    if (this.resetting) return;
     this.resetting = true;
     try {
       localStorage.removeItem(SAVE_KEY);
@@ -704,21 +705,26 @@ export class Game {
     } catch (e) {
       /* приватный режим — игра и так без сохранения */
     }
-    resetServerSave();
     if (this.ui) {
       this.ui.closeReset();
       this.ui.toast('Прогресс сброшен. Новая партия…', 1200);
     }
-    setTimeout(() => {
-      try {
-        window.location.reload();
-      } catch (e) {
-        /* без перезагрузки игра останется в старом состоянии */
-      }
-    }, 700);
+    // Сначала стираем сохранение на сервере, потом перезагружаем игру:
+    // иначе сервер вернёт старую партию.
+    await Promise.all([
+      resetServerSave(),
+      new Promise((resolve) => setTimeout(resolve, 500)),
+    ]);
+    try {
+      window.location.reload();
+    } catch (e) {
+      /* без перезагрузки игра останется в старом состоянии */
+    }
   }
 
   save() {
+    // После «Начать сначала» старую партию в сейв не записываем.
+    if (this.resetting) return;
     const payload = {
       version: SAVE_VERSION,
 
@@ -5948,7 +5954,7 @@ export class Game {
       if (ids.includes('item_brass_key')) {
         q.key = true;
         notes.push(
-          'Задание выполнено: массивный латунный ключ от амбарного замка с выцветшим брелоком. Такой ключ открывает сундук на Мальдивах, в мангровых зарослях.'
+          'Задание выполнено: массивный латунный ключ от амбарного замка с выцветшим брелоком. Ключ пополнил коллекцию Цнянки.'
         );
       }
       if (ids.includes('item_disk_phone')) {

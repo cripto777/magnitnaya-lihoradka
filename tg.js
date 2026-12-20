@@ -328,11 +328,13 @@ export async function apiUseItem(body) {
 export async function apiSave(body) {
   const user = verifyInitData(body && body.initData);
   if (!user) return { status: 401, body: { ok: false, error: "bad initData" } };
-  if (!isValidSave(body.save)) return { status: 400, body: { ok: false, error: "bad save" } };
+  const isReset = body.reset === true;
+  // При сбросе сохранения нет: проверяем только обычное сохранение.
+  if (!isReset && !isValidSave(body.save)) return { status: 400, body: { ok: false, error: "bad save" } };
 
   const player = getPlayer(user);
   // «Начать сначала»: игрок стирает своё сохранение и на сервере.
-  player.save = body.reset === true ? null : body.save;
+  player.save = isReset ? null : body.save;
   player.lastSeen = new Date().toISOString();
   scheduleFlush();
   return { status: 200, body: { ok: true } };

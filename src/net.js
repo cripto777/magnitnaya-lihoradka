@@ -197,24 +197,32 @@ export async function useGemItem(item) {
   return data.wallet || wallet;
 }
 
-/** «Начать сначала»: стереть сохранение и на сервере. */
+/** «Начать сначала»: стереть сохранение и на сервере.
+ *  Возвращает Promise: перезагрузку ждём, пока сервер не ответит
+ *  (или пока не пройдёт 3 секунды без сети). */
 export function resetServerSave() {
-  if (!online) return;
+  if (!online) return Promise.resolve();
   pending = null;
   if (timer) {
     clearTimeout(timer);
     timer = null;
   }
+  let request;
   try {
-    fetch('/api/save', {
+    request = fetch('/api/save', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ initData, reset: true }),
       keepalive: true,
-    }).catch(() => {});
+    })
+      .then((response) => response.json().catch(() => null))
+      .catch(() => null);
   } catch (e) {
     /* сеть недоступна */
+    return Promise.resolve();
   }
+  const wait = new Promise((resolve) => setTimeout(resolve, 3000));
+  return Promise.race([request, wait]);
 }
 
 // Если игрок свернул Telegram или закрыл вкладку — сохранение уже уходит.

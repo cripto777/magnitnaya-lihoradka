@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=44';
+import { WORLD } from './data.js?v=48';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -4561,13 +4561,14 @@ export class Renderer {
     // --- якорь «Чёрной жемчужины» ждёт в мангровых корнях справа ---
     if (game.mangroveAnchorPending) {
       const ax = scene.worldW * 0.94;
-      const ay = wl - 108;
+      // Метка чуть ниже воды у корней: выше её перекрывает панель жары.
+      const ay = wl + 60;
       // Подпись слева от якоря, чтобы не уходить за край карты.
       const labelRight = Math.max(96, ax - 14);
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
       ctx.save();
       ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(6, 40, 46, 0.6)';
+      ctx.fillStyle = 'rgba(6, 40, 46, 0.72)';
       roundRect(ctx, labelRight - 124, ay - 26, 124, 20, 10);
       ctx.fill();
       ctx.fillStyle = '#ffe9a8';
@@ -4582,6 +4583,34 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(ax, ay + 16, 3.5, 0, TAU);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // --- сундук Барбоссы: метка на воде, пока сундук не поднят со дна ---
+    if (q && q.piratesWon && !q.barbossa) {
+      const cx = scene.shoreX + scene.waterW * 0.66;
+      const cy = wl - 8;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(6, 40, 46, 0.72)';
+      roundRect(ctx, cx - 78, cy - 46, 156, 20, 10);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9a8';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.fillText('СУНДУК БАРБОССЫ', cx, cy - 32);
+      ctx.strokeStyle = `rgba(255, 224, 138, ${0.45 + pulse * 0.4})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14 + pulse * 4, 0, TAU);
+      ctx.stroke();
+      // Пунктир вниз — к месту сундука на дне.
+      ctx.strokeStyle = `rgba(255, 224, 138, ${0.25 + pulse * 0.25})`;
+      ctx.setLineDash([5, 7]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 18);
+      ctx.lineTo(cx, scene.bedY - 30);
+      ctx.stroke();
       ctx.restore();
     }
   }
@@ -9262,6 +9291,28 @@ export class Renderer {
       SW / 2,
       SH - 28
     );
+
+    // Якорь за краем экрана: стрелка у края показывает, куда плыть.
+    if (game.mangroveAnchorPending) {
+      const a = game.mangroveAnchorPos();
+      const ax = a.x - this.camX;
+      const ay = clamp(a.y - this.camY, 110, SH - 90);
+      if (ax > SW - 20 || ax < 20) {
+        const toRight = ax >= SW / 2;
+        const ex = toRight ? SW - 46 : 46;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+        ctx.save();
+        ctx.globalAlpha = 0.7 + pulse * 0.3;
+        ctx.fillStyle = 'rgba(6, 40, 46, 0.78)';
+        roundRect(ctx, ex - 42, ay - 14, 84, 28, 14);
+        ctx.fill();
+        ctx.fillStyle = '#ffe9a8';
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(toRight ? 'ЯКОРЬ ▶' : '◀ ЯКОРЬ', ex, ay + 4);
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 

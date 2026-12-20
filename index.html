@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=44" />
+    <link rel="stylesheet" href="styles.css?v=48" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -80,16 +80,6 @@
           <div class="weight-hint" id="w-hint"></div>
         </div>
 
-      <!-- ============ жара Мальдив ============ -->
-      <div id="heat-panel" class="heat-panel hidden">
-        <div class="heat-head">
-          <span>🌡 Жара: <b id="heat-pct">0%</b></span>
-          <span class="dim" id="heat-note">Ныряй каждые 2 мин</span>
-        </div>
-        <div class="heat-track"><b id="heat-fill"></b></div>
-        <button id="btn-cool" class="cool-btn" type="button">ОКУНУТЬСЯ</button>
-      </div>
-
         <!-- ============ прилив Занзибара ============ -->
         <div id="zanzibar-panel" class="zanzibar-panel hidden">
           <div class="tile">
@@ -114,6 +104,16 @@
             <b><span id="zb-fever-time">15</span>с</b>
           </div>
         </div>
+      </div>
+
+      <!-- ============ жара Мальдив: своя панель по центру экрана ============ -->
+      <div id="heat-panel" class="heat-panel hidden">
+        <div class="heat-head">
+          <span>🌡 Жара: <b id="heat-pct">0%</b></span>
+          <span class="dim" id="heat-note">Ныряй каждые 2 мин</span>
+        </div>
+        <div class="heat-track"><b id="heat-fill"></b></div>
+        <button id="btn-cool" class="cool-btn" type="button">ОКУНУТЬСЯ</button>
       </div>
       <div id="zb-event" class="zb-event zb-event-bottom hidden"></div>
 
@@ -1086,6 +1086,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=44"></script>
+    <script type="module" src="src/main.js?v=48"></script>
   </body>
 </html>
