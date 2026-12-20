@@ -23,7 +23,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=51';
+} from './data.js?v=52';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -759,9 +759,6 @@ export class UI {
       zbTide: document.getElementById('zb-tide'),
       zbTideFill: document.getElementById('zb-tide-fill'),
       zbScore: document.getElementById('zb-score'),
-      zbStreak: document.getElementById('zb-streak'),
-      zbFever: document.getElementById('zb-fever'),
-      zbFeverTime: document.getElementById('zb-fever-time'),
       zbEvent: document.getElementById('zb-event'),
 
       chest: document.getElementById('screen-chest'),
@@ -2897,25 +2894,6 @@ export class UI {
       cache.score = scoreText;
       if (this.el.zbScore) this.el.zbScore.textContent = scoreText;
     }
-    const streakText = `${z.streak}/3`;
-    if (cache.streak !== streakText) {
-      cache.streak = streakText;
-      if (this.el.zbStreak) this.el.zbStreak.textContent = streakText;
-    }
-    if (this.el.zbFever) {
-      const fever = z.feverT > 0;
-      if (cache.fever !== fever) {
-        cache.fever = fever;
-        this.el.zbFever.classList.toggle('hidden', !fever);
-      }
-      if (fever) {
-        const ft = String(Math.ceil(z.feverT));
-        if (cache.feverTime !== ft) {
-          cache.feverTime = ft;
-          if (this.el.zbFeverTime) this.el.zbFeverTime.textContent = ft;
-        }
-      }
-    }
     if (this.el.zbEvent) {
       let text = '';
       let danger = false;
@@ -3197,7 +3175,7 @@ export class UI {
   showPlay() {
     this.hideScreens();
     this.el.hud.classList.remove('hidden');
-    this.el.weightPanel.classList.remove('hidden');
+    this.el.weightPanel.classList.toggle('hidden', this.game.isZanzibar);
     this.refreshHudLocation();
     this.updateHudGear();
     this.updateWeather();
@@ -3397,8 +3375,10 @@ export class UI {
   }
 
   setWeight(weight, durability, visible) {
-    this.el.weightPanel.classList.toggle('hidden', !visible);
-    if (!visible) return;
+    // На Занзибаре сверху показываем только прилив, волну и счёт.
+    const show = visible && !this.game.isZanzibar;
+    this.el.weightPanel.classList.toggle('hidden', !show);
+    if (!show) return;
 
     this.el.weight.textContent = fmtKg(weight);
     this.el.durability.textContent = String(durability);
