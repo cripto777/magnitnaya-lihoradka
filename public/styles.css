@@ -3313,14 +3313,16 @@ h2 {
 
 /* ================= Кошелёк ================= */
 /* ================= Разделы магазина ================= */
-.shop-head { gap: 8px; }
-.shop-tabs { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; }
-.shop-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 8px 6px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; opacity: 0.55; }
+.shop-head { gap: 8px; align-items: flex-start; }
+.shop-head > .back-btn { align-self: flex-start; }
+.shop-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; flex: 1 1 auto; min-width: 0; }
+.shop-tab { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 8px 5px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; opacity: 0.55; }
+.shop-tab[data-shop-tab="museum"] { grid-column: 2; grid-row: 2; justify-self: end; width: calc(100% - 10px); }
 .shop-tab .overline { margin: 0; font-size: 9px; }
 .shop-tab b { font-size: 15px; font-weight: 900; letter-spacing: 0.04em; color: var(--cream); white-space: nowrap; }
 .shop-tab.active { opacity: 1; border-color: rgba(255, 181, 69, 0.4); background: rgba(255, 181, 69, 0.08); }
 .shop-tab-next { font-size: 18px; }
-.shop-wallets { display: flex; gap: 8px; justify-content: center; margin: 0 0 10px; }
+.shop-wallets { display: flex; gap: 8px; justify-content: flex-start; margin: 0 0 10px; }
 .shop-wallets .wallet { margin-left: 0; align-self: center; }
 .shop-menu { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .shop-section-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(120, 190, 255, 0.28); background: rgba(12, 30, 42, 0.72); color: #eaf6ff; font: inherit; text-align: left; cursor: pointer; }
