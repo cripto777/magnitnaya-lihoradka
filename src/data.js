@@ -800,6 +800,116 @@ export const FINDS = [
 ];
 
 // ============================================================================
+//  МУЗЕЙ. Редкие находки со склада можно не продавать, а сдавать в музей.
+//  Каждая коллекция — тематический набор. Полная коллекция = все её предметы.
+//  В музей попадают только находки с ценой больше нуля (они бывают на складе).
+// ============================================================================
+export const MUSEUM_SETS = [
+  {
+    id: 'gold',
+    name: 'Золото и монеты',
+    icon: '🪙',
+    items: [
+      'item_old_coin',
+      'item_gold_chain',
+      'item_bangle',
+      'item_gold_horseshoe',
+      'item_ingot',
+      'item_egypt_jewelry',
+    ],
+  },
+  {
+    id: 'gems',
+    name: 'Драгоценности',
+    icon: '💎',
+    items: [
+      'item_ring',
+      'item_zanz_amber',
+      'item_zanz_sapphire',
+      'item_alder_bracelet',
+      'item_algae_jewelry',
+      'treasure_maldives',
+    ],
+  },
+  {
+    id: 'chests',
+    name: 'Клады и ларцы',
+    icon: '🧰',
+    items: [
+      'item_chest',
+      'item_algae_chest',
+      'item_safe',
+      'treasure_amsterdam',
+      'treasure_mill',
+      'treasure_minsk',
+    ],
+  },
+  {
+    id: 'seas',
+    name: 'Сокровища морей',
+    icon: '⚓',
+    items: [
+      'treasure_bell',
+      'treasure_miller_chest',
+      'treasure_tsnyansk',
+      'treasure_egypt',
+      'treasure_swamps',
+      'treasure_pirates',
+    ],
+  },
+  {
+    id: 'relics',
+    name: 'Реликвии',
+    icon: '🏺',
+    items: [
+      'item_silver_belt',
+      'item_carpenter_box',
+      'item_minsk_moto',
+      'item_mangrove_anchor',
+      'item_barbossa_chest',
+      'treasure_zanzibar',
+    ],
+  },
+];
+
+const MUSEUM_SET_BY_ITEM = {};
+for (const set of MUSEUM_SETS) {
+  for (const id of set.items) MUSEUM_SET_BY_ITEM[id] = set;
+}
+
+/** Коллекция музея, в которую входит находка (или null). */
+export function museumSetOf(id) {
+  return MUSEUM_SET_BY_ITEM[id] || null;
+}
+
+/** Пять вымышленных коллекционеров для рейтинга. Никнеймы скрыты в интерфейсе. */
+const setItems = (...indexes) => indexes.flatMap((i) => MUSEUM_SETS[i].items);
+export const MUSEUM_RIVALS = [
+  { id: 'rival_1', items: setItems(0, 1, 2, 3) },
+  { id: 'rival_2', items: setItems(1, 3, 4) },
+  { id: 'rival_3', items: setItems(0, 2) },
+  { id: 'rival_4', items: [...setItems(2), ...MUSEUM_SETS[4].items.slice(0, 3)] },
+  { id: 'rival_5', items: MUSEUM_SETS[0].items.slice(0, 4) },
+];
+
+// ============================================================================
+//  УЛУЧШЕНИЯ СНАСТИ ЗА МОНЕТЫ.
+//  Прокачиваются только магниты и верёвки. Алмазные товары не затрагиваются:
+//  удача, здоровье, ремонт, кислород и прочие эффекты за 💎 остаются их силу.
+//  Цена растёт вдвое за уровень, поэтому монеты всегда есть куда тратить.
+// ============================================================================
+export const GEAR_UPGRADE = {
+  maxLevel: 50,
+  baseCost: 150, // минимальная база для стартовой бесплатной снасти
+  startFactor: 0.75, // цена уровня L → L+1: база * 0.75 * 2^L
+  growth: 2,
+  magnetForce: 0.08, // +8% силы магнита за уровень
+  magnetRadius: 0.02, // +2% радиуса магнита за уровень
+  ropeDurability: 0.08, // +8% прочности верёвки за уровень
+  ropeSpeed: 0.015, // +1.5% скорости сматывания за уровень
+};
+
+// ============================================================================
 //  ЛОКАЦИИ. Каждая — отдельная сцена, свой пул находок и своя цена открытия.
 //  theme — палитра и декор для render.js (props/weather).
 // ============================================================================

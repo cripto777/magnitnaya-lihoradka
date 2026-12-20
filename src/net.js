@@ -37,6 +37,18 @@ export function isOnline() {
   return online;
 }
 
+/** Никнейм игрока для рейтинга: имя из Telegram, иначе «Игрок». */
+export function getPlayerName() {
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (user) return String(user.first_name || user.username || 'Игрок').trim() || 'Игрок';
+  } catch (e) {
+    /* браузер без Telegram */
+  }
+  return 'Игрок';
+}
+
 // Как часто отправлять сохранение: не чаще одного раза в 5 секунд.
 const SEND_EVERY = 5000;
 

@@ -17,6 +17,10 @@ import {
   LOCATIONS,
   GEM_ITEMS,
   gemItemDef,
+  MUSEUM_SETS,
+  MUSEUM_RIVALS,
+  museumSetOf,
+  GEAR_UPGRADE,
   WORLD,
   START,
   foodDef,
@@ -34,12 +38,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=48';
-import { AudioKit } from './audio.js?v=48';
-import { PlayerController } from './player.js?v=48';
-import { River } from './river.js?v=48';
-import { Renderer } from './render.js?v=48';
-import { UI } from './ui.js?v=48';
+} from './data.js?v=50';
+import { AudioKit } from './audio.js?v=50';
+import { PlayerController } from './player.js?v=50';
+import { River } from './river.js?v=50';
+import { Renderer } from './render.js?v=50';
+import { UI } from './ui.js?v=50';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -50,7 +54,8 @@ import {
   buyGemPack,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
-} from './net.js?v=48';
+  getPlayerName,
+} from './net.js?v=50';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -58,8 +63,8 @@ const easeOut = (t) => 1 - (1 - t) * (1 - t);
 const TAU = Math.PI * 2;
 
 const OLD_SAVE_KEY = 'magnet-fever-save-v1';
-// 3: постоянные покупки и расходуемое лежат в разных блоках.
-const SAVE_VERSION = 3;
+// 4: добавлены улучшения снасти и коллекция музея.
+const SAVE_VERSION = 4;
 
 export class Game {
   constructor(canvas) {
@@ -69,8 +74,12 @@ export class Game {
     this.player = new PlayerController();
 
     this.coins = 0;
-    // Склад находок: id находки → количество. Продаётся целиком по ценам дня.
+    // Склад находок: id находки → количество. Продаётся по ценам дня.
     this.warehouse = new Map();
+    // Улучшения снасти: id магнита/верёвки → уровень (1 — без улучшений).
+    this.upgrades = {};
+    // Коллекция музея: id сданных редких находок.
+    this.museum = new Set();
     this.casts = 0;
     this.bestHaul = 0;
     this.health = START.health;
@@ -152,7 +161,7 @@ export class Game {
     this.refillTreasures(this.locationId);
     this.pendingPour = (this.location.treasureCount || 0) > 0;
 
-    this.player.setLoadout(magnetDef(this.loadout.magnetId), ropeDef(this.loadout.ropeId));
+    this.player.setLoadout(this.magnetFor(this.loadout.magnetId), this.ropeFor(this.loadout.ropeId));
 
     this.scene = null;
     this.river = null;
@@ -281,6 +290,8 @@ export class Game {
           data.unlocked = data.permanent.unlocked;
           data.quests = data.permanent.quests;
           data.stats = data.permanent.stats;
+          data.upgrades = data.permanent.upgrades;
+          data.museum = data.permanent.museum;
         }
         if (data.consumable) {
           data.coins = data.consumable.coins;
@@ -298,6 +309,17 @@ export class Game {
             const n = Math.floor(Number(data.warehouse[id]));
             if (def.id === id && n > 0) this.warehouse.set(id, n);
           }
+        }
+        if (data.upgrades && typeof data.upgrades === 'object') {
+          this.upgrades = {};
+          for (const id of Object.keys(data.upgrades)) {
+            if (magnetDef(id).id !== id && ropeDef(id).id !== id) continue;
+            const lvl = Math.floor(Number(data.upgrades[id]));
+            if (lvl > 1) this.upgrades[id] = Math.min(lvl, GEAR_UPGRADE.maxLevel);
+          }
+        }
+        if (Array.isArray(data.museum)) {
+          this.museum = new Set(data.museum.filter((id) => museumSetOf(id)));
         }
         if (typeof data.casts === 'number') this.casts = Math.max(0, data.casts);
         if (typeof data.bestHaul === 'number') this.bestHaul = Math.max(0, data.bestHaul);
@@ -450,12 +472,12 @@ export class Game {
     if (this.gemOwned.has('tackle_set')) {
       if (!this.ownedMagnets.has('magnet_neodym52')) {
         this.ownedMagnets.add('magnet_neodym52');
-        this.player.setLoadout(magnetDef('magnet_neodym52'), this.player.rope);
+        this.player.setLoadout(this.magnetFor('magnet_neodym52'), this.player.rope);
         changed = true;
       }
       if (!this.ownedRopes.has('rope_steel')) {
         this.ownedRopes.add('rope_steel');
-        this.player.setLoadout(this.player.magnet, ropeDef('rope_steel'));
+        this.player.setLoadout(this.player.magnet, this.ropeFor('rope_steel'));
         changed = true;
       }
     }
@@ -599,7 +621,7 @@ export class Game {
     if (item.id === 'tackle_set') {
       this.ownedMagnets.add('magnet_neodym52');
       this.ownedRopes.add('rope_steel');
-      this.player.setLoadout(magnetDef('magnet_neodym52'), ropeDef('rope_steel'));
+      this.player.setLoadout(this.magnetFor('magnet_neodym52'), this.ropeFor('rope_steel'));
     } else if (item.id === 'all_locations') {
       for (const loc of LOCATIONS) this.unlocked.add(loc.id);
     }
@@ -738,6 +760,8 @@ export class Game {
         unlocked: [...this.unlocked],
         quests: this.quests,
         stats: this.locationStats,
+        upgrades: { ...this.upgrades },
+        museum: [...this.museum],
       },
 
       // Расходуемое: деньги, здоровье, съеденная еда, счётчики, склад.
@@ -775,6 +799,184 @@ export class Game {
   /** Общий для всех множитель цен на сегодня (0.80–1.40). */
   dayPriceMultiplier() {
     return dayPriceMultiplier();
+  }
+
+  // =========================================================================
+  //  Улучшения снасти за монеты
+  // =========================================================================
+
+  /** Уровень магнита или верёвки: 1 — базовый, выше — улучшенный. */
+  upgradeLevel(id) {
+    const lvl = Math.floor(Number(this.upgrades[id]) || 1);
+    return clamp(lvl, 1, GEAR_UPGRADE.maxLevel);
+  }
+
+  /** Цена следующего уровня. Растёт вдвое за каждый уровень. */
+  upgradeCost(id) {
+    const base = Math.max(priceOf(id), GEAR_UPGRADE.baseCost);
+    const lvl = this.upgradeLevel(id);
+    return Math.round(base * GEAR_UPGRADE.startFactor * Math.pow(GEAR_UPGRADE.growth, lvl));
+  }
+
+  /** Магнит с учётом уровня: сила и радиус растут, остальное не меняется. */
+  magnetFor(id) {
+    const def = magnetDef(id);
+    const lvl = this.upgradeLevel(def.id);
+    if (lvl <= 1) return def;
+    return {
+      ...def,
+      pullForce: Math.round(def.pullForce * (1 + GEAR_UPGRADE.magnetForce * (lvl - 1))),
+      radius: Math.round(def.radius * (1 + GEAR_UPGRADE.magnetRadius * (lvl - 1)) * 100) / 100,
+    };
+  }
+
+  /** Верёвка с учётом уровня: прочность и сматывание растут, остальное не меняется. */
+  ropeFor(id) {
+    const def = ropeDef(id);
+    const lvl = this.upgradeLevel(def.id);
+    if (lvl <= 1) return def;
+    return {
+      ...def,
+      durability: Math.round(def.durability * (1 + GEAR_UPGRADE.ropeDurability * (lvl - 1))),
+      pullSpeed: Math.round(def.pullSpeed * (1 + GEAR_UPGRADE.ropeSpeed * (lvl - 1)) * 100) / 100,
+    };
+  }
+
+  /** Улучшить снасть на один уровень за монеты. */
+  upgradeGear(kind, id) {
+    const isMagnet = kind === 'magnet';
+    const def = isMagnet ? magnetDef(id) : ropeDef(id);
+    const owned = isMagnet ? this.ownedMagnets : this.ownedRopes;
+    if (!def || !owned.has(id)) {
+      this.ui.toast('Сначала купи эту снасть', 1600);
+      this.audio.fail();
+      return false;
+    }
+    const lvl = this.upgradeLevel(id);
+    if (lvl >= GEAR_UPGRADE.maxLevel) {
+      this.ui.toast('У снасти уже максимальный уровень', 1700);
+      this.audio.fail();
+      return false;
+    }
+    const cost = this.upgradeCost(id);
+    if (this.coins < cost) {
+      this.ui.toast(`Не хватает ${cost - this.coins} монет`, 1800);
+      this.audio.fail();
+      return false;
+    }
+    this.coins -= cost;
+    this.upgrades[id] = lvl + 1;
+    // Если снасть надета — сразу подставляем её новые характеристики.
+    if (isMagnet && this.player.magnet && this.player.magnet.id === id) {
+      this.player.setLoadout(this.magnetFor(id), this.player.rope);
+    } else if (!isMagnet && this.player.rope && this.player.rope.id === id) {
+      this.player.setLoadout(this.player.magnet, this.ropeFor(id));
+    }
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.ui.refreshShop();
+    this.ui.refreshLoadout();
+    this.audio.buy();
+    this.haptic('success');
+    this.ui.toast(`${def.name}: уровень ${lvl + 1}`, 1600);
+    return true;
+  }
+
+  // =========================================================================
+  //  Музей редких находок и рейтинг коллекционеров
+  // =========================================================================
+
+  /** Итоги музея: полные коллекции, число экспонатов и их стоимость. */
+  museumTotals() {
+    let full = 0;
+    for (const set of MUSEUM_SETS) {
+      if (set.items.every((id) => this.museum.has(id))) full += 1;
+    }
+    let value = 0;
+    let exhibits = 0;
+    for (const id of this.museum) {
+      const def = findDef(id);
+      if (def.id !== id || !museumSetOf(id)) continue;
+      exhibits += 1;
+      value += Number(def.price) || 0;
+    }
+    return { full, value, exhibits, totalSets: MUSEUM_SETS.length };
+  }
+
+  /** Рейтинг: пять вымышленных игроков и сам игрок. Никнеймы чужих скрыты в UI. */
+  museumLeaderboard() {
+    const mine = this.museumTotals();
+    const rows = MUSEUM_RIVALS.map((rival) => {
+      const donated = new Set(rival.items);
+      let full = 0;
+      for (const set of MUSEUM_SETS) {
+        if (set.items.every((id) => donated.has(id))) full += 1;
+      }
+      let value = 0;
+      for (const id of donated) {
+        const def = findDef(id);
+        if (def.id === id && museumSetOf(id)) value += Number(def.price) || 0;
+      }
+      return { me: false, full, value };
+    });
+    rows.push({ me: true, name: getPlayerName(), full: mine.full, value: mine.value });
+    rows.sort((a, b) => b.full - a.full || b.value - a.value || (a.me ? -1 : b.me ? 1 : 0));
+    return rows.map((row, i) => ({ ...row, place: i + 1 }));
+  }
+
+  /** Продать все копии одной находки со склада. */
+  sellWarehouseItem(id) {
+    const def = findDef(id);
+    const n = this.warehouse.get(id) || 0;
+    if (def.id !== id || !(n > 0)) return 0;
+    const total = this.warehouseUnitPrice(def) * n;
+    this.coins += total;
+    this.warehouse.delete(id);
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.ui.toast(`Продано: ${def.name} · ${n} шт. +${total.toLocaleString('ru-RU')} монет`, 2200);
+    this.audio.buy();
+    this.haptic('success');
+    return total;
+  }
+
+  /** Сдать одну редкую находку со склада в музей. */
+  donateToMuseum(id) {
+    const def = findDef(id);
+    const set = museumSetOf(id);
+    const n = this.warehouse.get(id) || 0;
+    if (def.id !== id || !set) {
+      this.ui.toast('Эта находка не подходит для музея', 1800);
+      this.audio.fail();
+      return false;
+    }
+    if (this.museum.has(id)) {
+      this.ui.toast('Этот экспонат уже в музее', 1700);
+      this.audio.fail();
+      return false;
+    }
+    if (!(n > 0)) {
+      this.ui.toast('Этой находки нет на складе', 1700);
+      this.audio.fail();
+      return false;
+    }
+    if (n <= 1) this.warehouse.delete(id);
+    else this.warehouse.set(id, n - 1);
+    this.museum.add(id);
+    const totals = this.museumTotals();
+    const complete = set.items.every((item) => this.museum.has(item));
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.ui.refreshShop();
+    this.audio.buy();
+    this.haptic('success');
+    this.ui.toast(
+      complete
+        ? `Коллекция «${set.name}» собрана! Полных коллекций: ${totals.full} из ${totals.totalSets}`
+        : `В музей: ${def.name}`,
+      complete ? 2800 : 1800
+    );
+    return true;
   }
 
   /** Цена находки на сегодня, за одну штуку. */
@@ -2775,7 +2977,7 @@ export class Game {
       this.aboard = true;
       this.boatT = 0.45;
       this.health = this.maxHealth;
-      this.player.setLoadout(magnetDef('magnet_neodym52'), ropeDef('rope_steel'));
+      this.player.setLoadout(this.magnetFor('magnet_neodym52'), this.ropeFor('rope_steel'));
     }
     if (locId === 'maldives') {
       // Превью Мальдив: лебёдка, кошка-трезубец и пинпойнтер уже в рюкзаке.
@@ -2793,7 +2995,7 @@ export class Game {
       this.ownedRopes = new Set(['rope_cotton']);
       this.loadout.magnetId = 'magnet_ferrite';
       this.loadout.ropeId = 'rope_cotton';
-      this.player.setLoadout(magnetDef('magnet_ferrite'), ropeDef('rope_cotton'));
+      this.player.setLoadout(this.magnetFor('magnet_ferrite'), this.ropeFor('rope_cotton'));
     }
     if (locId === 'swamps') {
       // Для превью болота: кошка-трезубец, пинпойнтер и трос уже в рюкзаке.
@@ -2802,7 +3004,7 @@ export class Game {
       this.ownedRopes.add('rope_steel');
       this.loadout.magnetId = 'magnet_grapple';
       this.loadout.ropeId = 'rope_steel';
-      this.player.setLoadout(magnetDef('magnet_grapple'), ropeDef('rope_steel'));
+      this.player.setLoadout(this.magnetFor('magnet_grapple'), this.ropeFor('rope_steel'));
       // Чистый вид болота без яхты у берега — лодка здесь только мешает превью.
       this.ownedVessels = new Set();
       this.vesselId = null;
@@ -2821,7 +3023,7 @@ export class Game {
         this.ownedRopes.add('rope_nylon');
         this.loadout.ropeId = 'rope_nylon';
       }
-      this.player.setLoadout(magnetDef(this.loadout.magnetId), ropeDef(this.loadout.ropeId));
+      this.player.setLoadout(this.magnetFor(this.loadout.magnetId), this.ropeFor(this.loadout.ropeId));
     }
     if (locId) {
       const def = locationDef(locId);
@@ -2886,10 +3088,10 @@ export class Game {
   equip(kind, id) {
     if (kind === 'magnet') {
       if (!this.ownedMagnets.has(id)) return false;
-      this.player.setLoadout(magnetDef(id), this.player.rope);
+      this.player.setLoadout(this.magnetFor(id), this.player.rope);
     } else {
       if (!this.ownedRopes.has(id)) return false;
-      this.player.setLoadout(this.player.magnet, ropeDef(id));
+      this.player.setLoadout(this.player.magnet, this.ropeFor(id));
     }
     this.save();
     return true;
@@ -2907,12 +3109,12 @@ export class Game {
       case 'magnet':
         if (!magnetDef(id)) return false;
         this.ownedMagnets.add(id);
-        this.player.setLoadout(magnetDef(id), this.player.rope);
+        this.player.setLoadout(this.magnetFor(id), this.player.rope);
         break;
       case 'rope':
         if (!ropeDef(id)) return false;
         this.ownedRopes.add(id);
-        this.player.setLoadout(this.player.magnet, ropeDef(id));
+        this.player.setLoadout(this.player.magnet, this.ropeFor(id));
         break;
       case 'gear': {
         const gear = gearDef(id);

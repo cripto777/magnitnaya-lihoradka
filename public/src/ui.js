@@ -20,11 +20,16 @@ import {
   CHEST_REWARD,
   GEM_PACKS,
   GEM_ITEMS,
-} from './data.js?v=48';
+  MUSEUM_SETS,
+  museumSetOf,
+  GEAR_UPGRADE,
+} from './data.js?v=50';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
 const coinHTML = (n) => `<span class="coin"></span>${fmtCoins(n)}`;
+const escapeHtml = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // --- английский на время чтения ------------------------------------------
 //  Пока книга из библиотеки держит лодку на месте, показываем короткие
@@ -194,7 +199,7 @@ function cardHTML(def, kind, { equipped, owned }) {
   </button>`;
 }
 
-function shopCardHTML(def, kind, { equipped, owned, affordable }) {
+function shopCardHTML(def, kind, { equipped, owned, affordable, level = 1 }) {
   const priceValue = priceOf(def.id);
   const stats =
     kind === 'magnet'
@@ -222,7 +227,7 @@ function shopCardHTML(def, kind, { equipped, owned, affordable }) {
     <span class="card-stats">
       ${stats.map(([k, v]) => `<span class="stat"><i>${k}</i><b>${v}</b></span>`).join('')}
     </span>
-    <span class="card-tag">${def.tag || ''}</span>
+    <span class="card-tag">${def.tag || ''}${owned && level > 1 ? ` · ур. ${level}` : ''}</span>
     <span class="card-price">${price}</span>
   </button>`;
 }
@@ -830,6 +835,12 @@ export class UI {
       shopWarehouseRate: document.getElementById('shop-warehouse-rate'),
       shopWarehouseTotal: document.getElementById('shop-warehouse-total'),
       sellAllBtn: document.getElementById('btn-sell-all'),
+      shopUpgradeMagnets: document.getElementById('shop-upgrade-magnets'),
+      shopUpgradeRopes: document.getElementById('shop-upgrade-ropes'),
+      shopMuseumPage: document.getElementById('shop-museum-page'),
+      shopMuseumStats: document.getElementById('shop-museum-stats'),
+      shopMuseumSets: document.getElementById('shop-museum-sets'),
+      shopMuseumBoard: document.getElementById('shop-museum-board'),
       shopHint: document.getElementById('shop-hint'),
       shopBack: document.getElementById('btn-shop-back'),
       shopDone: document.getElementById('btn-shop-done'),
@@ -1153,14 +1164,16 @@ export class UI {
         const tab = e.target.closest('[data-shop-tab]');
         if (!tab) return;
         this.game.audio.ui();
-        this.shopCat = tab.dataset.shopTab === 'warehouse' ? 'warehouse' : '';
+        this.shopCat = tab.dataset.shopTab || '';
         this.refreshShop();
       });
     }
     if (this.el.shopSwitch) {
       this.el.shopSwitch.addEventListener('click', () => {
         this.game.audio.ui();
-        this.shopCat = this.shopCat === 'warehouse' ? '' : 'warehouse';
+        const order = ['', 'warehouse', 'museum'];
+        const next = order[(order.indexOf(this.shopCat) + 1) % order.length];
+        this.shopCat = next;
         this.refreshShop();
       });
     }
@@ -1193,9 +1206,33 @@ export class UI {
       this.el.sellAllBtn.addEventListener('click', () => {
         this.game.audio.ui();
         this.game.sellWarehouse();
-        this.refreshWarehouse();
+        this.refreshShop();
       });
     }
+    if (this.el.shopWarehouse) {
+      this.el.shopWarehouse.addEventListener('click', (e) => {
+        const sell = e.target.closest('[data-wh-sell]');
+        if (sell) {
+          this.game.audio.ui();
+          this.game.sellWarehouseItem(sell.dataset.whSell);
+          this.refreshShop();
+          return;
+        }
+        const donate = e.target.closest('[data-wh-museum]');
+        if (donate) {
+          this.game.audio.ui();
+          this.game.donateToMuseum(donate.dataset.whMuseum);
+        }
+      });
+    }
+    const onUpgrade = (e) => {
+      const btn = e.target.closest('[data-upgrade-id]');
+      if (!btn) return;
+      this.game.audio.ui();
+      this.game.upgradeGear(btn.dataset.upgradeKind, btn.dataset.upgradeId);
+    };
+    if (this.el.shopUpgradeMagnets) this.el.shopUpgradeMagnets.addEventListener('click', onUpgrade);
+    if (this.el.shopUpgradeRopes) this.el.shopUpgradeRopes.addEventListener('click', onUpgrade);
     this.el.shopDone.addEventListener('click', () => this.game.closeShop());
     this.el.loadoutBack.addEventListener('click', () => {
       this.game.audio.ui();
@@ -1548,21 +1585,25 @@ export class UI {
       gear: 'Снаряжение',
       vessels: 'Транспорт',
       warehouse: 'Склад',
+      museum: 'Музей',
       gems: 'Алмазы',
       paid: 'Платный скарб',
     };
     const wh = cat === 'warehouse';
-    const openSection = Boolean(cat) && !wh;
+    const mu = cat === 'museum';
+    const openSection = Boolean(cat) && !wh && !mu;
     if (this.el.shopMenu) this.el.shopMenu.classList.toggle('hidden', Boolean(cat));
     if (this.el.shopCategory) this.el.shopCategory.classList.toggle('hidden', !openSection);
     if (this.el.shopWarehousePage) this.el.shopWarehousePage.classList.toggle('hidden', !wh);
-    if (this.el.shopHealth) this.el.shopHealth.classList.toggle('hidden', wh);
+    if (this.el.shopMuseumPage) this.el.shopMuseumPage.classList.toggle('hidden', !mu);
+    if (this.el.shopHealth) this.el.shopHealth.classList.toggle('hidden', wh || mu);
     if (this.el.shopTabs) {
+      const active = wh ? 'warehouse' : mu ? 'museum' : 'shop';
       for (const tab of this.el.shopTabs.querySelectorAll('[data-shop-tab]')) {
-        tab.classList.toggle('active', tab.dataset.shopTab === (wh ? 'warehouse' : 'shop'));
+        tab.classList.toggle('active', tab.dataset.shopTab === active);
       }
     }
-    if (this.el.shopSwitch) this.el.shopSwitch.textContent = wh ? '←' : '→';
+    if (this.el.shopSwitch) this.el.shopSwitch.textContent = '→';
     if (this.el.shopCatTitle) this.el.shopCatTitle.textContent = titles[cat] || '';
     if (this.el.shop) {
       for (const group of this.el.shop.querySelectorAll('[data-shop-group]')) {
@@ -1570,21 +1611,32 @@ export class UI {
       }
     }
 
-    this.el.shopMagnets.innerHTML = MAGNETS.map((m) =>
-      shopCardHTML(m, 'magnet', {
+    this.el.shopMagnets.innerHTML = MAGNETS.map((m) => {
+      const owned = game.ownedMagnets.has(m.id);
+      return shopCardHTML(owned ? game.magnetFor(m.id) : m, 'magnet', {
         equipped: game.player.magnet && game.player.magnet.id === m.id,
-        owned: game.ownedMagnets.has(m.id),
+        owned,
         affordable: game.coins >= priceOf(m.id),
-      })
-    ).join('');
+        level: game.upgradeLevel(m.id),
+      });
+    }).join('');
 
-    this.el.shopRopes.innerHTML = ROPES.map((r) =>
-      shopCardHTML(r, 'rope', {
+    this.el.shopRopes.innerHTML = ROPES.map((r) => {
+      const owned = game.ownedRopes.has(r.id);
+      return shopCardHTML(owned ? game.ropeFor(r.id) : r, 'rope', {
         equipped: game.player.rope && game.player.rope.id === r.id,
-        owned: game.ownedRopes.has(r.id),
+        owned,
         affordable: game.coins >= priceOf(r.id),
-      })
-    ).join('');
+        level: game.upgradeLevel(r.id),
+      });
+    }).join('');
+
+    if (this.el.shopUpgradeMagnets) {
+      this.el.shopUpgradeMagnets.innerHTML = this.upgradeRowsHTML('magnet');
+    }
+    if (this.el.shopUpgradeRopes) {
+      this.el.shopUpgradeRopes.innerHTML = this.upgradeRowsHTML('rope');
+    }
 
     this.el.shopVessels.innerHTML = VESSELS.map((v) => {
       const owned = game.ownedVessels.has(v.id);
@@ -1644,8 +1696,50 @@ export class UI {
 
     this.refreshPaid();
     this.refreshWarehouse();
+    this.refreshMuseum();
     this.updateMoney(game.coins);
     this.updateHealth();
+  }
+
+  /** Строки улучшений для купленных магнитов или верёвок. */
+  upgradeRowsHTML(kind) {
+    const game = this.game;
+    const isMagnet = kind === 'magnet';
+    const list = isMagnet ? MAGNETS : ROPES;
+    const owned = isMagnet ? game.ownedMagnets : game.ownedRopes;
+    const rows = list
+      .filter((def) => owned.has(def.id))
+      .map((def) => {
+        const lvl = game.upgradeLevel(def.id);
+        const max = GEAR_UPGRADE.maxLevel;
+        const now = isMagnet ? game.magnetFor(def.id) : game.ropeFor(def.id);
+        const curText = isMagnet
+          ? `сила ${now.pullForce} кг · радиус ${now.radius.toFixed(2)} м`
+          : `прочность ${now.durability} кг · сматывание ${now.pullSpeed.toFixed(2)}×`;
+        let nextText = '';
+        if (lvl < max) {
+          if (isMagnet) {
+            const nextForce = Math.round(def.pullForce * (1 + GEAR_UPGRADE.magnetForce * lvl));
+            const nextRadius = Math.round(def.radius * (1 + GEAR_UPGRADE.magnetRadius * lvl) * 100) / 100;
+            nextText = ` → сила ${nextForce} кг · радиус ${nextRadius.toFixed(2)} м`;
+          } else {
+            const nextDur = Math.round(def.durability * (1 + GEAR_UPGRADE.ropeDurability * lvl));
+            const nextSpeed = Math.round(def.pullSpeed * (1 + GEAR_UPGRADE.ropeSpeed * lvl) * 100) / 100;
+            nextText = ` → прочность ${nextDur} кг · сматывание ${nextSpeed.toFixed(2)}×`;
+          }
+        }
+        const cost = game.upgradeCost(def.id);
+        const afford = game.coins >= cost;
+        const btn =
+          lvl >= max
+            ? '<button class="upgrade-btn" type="button" disabled>МАКС</button>'
+            : `<button class="upgrade-btn ${afford ? '' : 'poor'}" data-upgrade-kind="${kind}" data-upgrade-id="${def.id}" type="button">УЛУЧШИТЬ · ${coinHTML(cost)}</button>`;
+        return `<div class="upgrade-row">
+          <span class="upgrade-info"><b>${def.name} · ур. ${lvl}${lvl >= max ? ' · МАКС' : ''}</b><i>${curText}${nextText}</i></span>
+          ${btn}
+        </div>`;
+      });
+    return rows.length ? rows.join('') : '<p class="wallet-empty">Купи снасть, чтобы её улучшать.</p>';
   }
 
   /** Раздел «Склад»: находки, цена за штуку, сумма и «Продать всё». */
@@ -1675,15 +1769,29 @@ export class UI {
           '<p class="wallet-empty">Склад пуст. Подними находки — они попадут сюда.</p>';
       } else {
         this.el.shopWarehouse.innerHTML = rows
-          .map(
-            ({ def, n, unit, sum }) => `<div class="warehouse-row">
+          .map(({ def, n, unit, sum }) => {
+            const set = museumSetOf(def.id);
+            const inMuseum = game.museum.has(def.id);
+            const badge = set
+              ? `<em class="wh-tag rare">Редкое · ${inMuseum ? 'в музее' : 'для музея'}</em>`
+              : '<em class="wh-tag common">Обычное</em>';
+            const museumBtn = set
+              ? `<button class="wh-btn museum" data-wh-museum="${def.id}" type="button" ${
+                  inMuseum ? 'disabled' : ''
+                }>${inMuseum ? 'ЕСТЬ В МУЗЕЕ' : 'В МУЗЕЙ'}</button>`
+              : '<button class="wh-btn museum" type="button" disabled>В МУЗЕЙ</button>';
+            return `<div class="warehouse-row ${set ? 'rare' : ''} ${inMuseum ? 'collected' : ''}">
               <span class="warehouse-swatch" style="background:${def.color}">${def.name
                 .slice(0, 1)
                 .toUpperCase()}</span>
-              <span class="warehouse-name">${def.name}<i>${n} шт · ${coinHTML(unit)} за шт</i></span>
-              <span class="warehouse-sum">${coinHTML(sum)}</span>
-            </div>`
-          )
+              <span class="warehouse-name"><b class="wh-title">${def.name}</b>${badge}<i>${n} шт · ${coinHTML(unit)} за шт</i>
+                <span class="wh-actions">
+                  <button class="wh-btn sell" data-wh-sell="${def.id}" type="button">ПРОДАТЬ · ${coinHTML(sum)}</button>
+                  ${museumBtn}
+                </span>
+              </span>
+            </div>`;
+          })
           .join('');
       }
     }
@@ -1691,6 +1799,50 @@ export class UI {
     if (this.el.sellAllBtn) {
       this.el.sellAllBtn.disabled = count === 0;
       this.el.sellAllBtn.textContent = count ? `ПРОДАТЬ ВСЁ · ${count} шт` : 'ПРОДАТЬ ВСЁ';
+    }
+  }
+
+  /** Раздел «Музей»: коллекции, прогресс и рейтинг коллекционеров. */
+  refreshMuseum() {
+    const game = this.game;
+    const totals = game.museumTotals();
+    if (this.el.shopMuseumStats) {
+      this.el.shopMuseumStats.textContent = `коллекций ${totals.full} из ${totals.totalSets} · стоимость ${fmtCoins(totals.value)}`;
+    }
+    if (this.el.shopMuseumSets) {
+      this.el.shopMuseumSets.innerHTML = MUSEUM_SETS.map((set) => {
+        const done = set.items.filter((id) => game.museum.has(id)).length;
+        const complete = done === set.items.length;
+        const items = set.items
+          .map((id) => {
+            const def = findDef(id);
+            const got = game.museum.has(id);
+            const where = game.warehouse.get(id) > 0 ? ' · есть на складе' : '';
+            return `<span class="museum-item ${got ? 'got' : ''}">${got ? '✓ ' : ''}${def.name}${
+              got ? '' : where
+            }</span>`;
+          })
+          .join('');
+        return `<div class="museum-set ${complete ? 'complete' : ''}">
+          <div class="museum-set-head"><b>${set.icon} ${set.name}</b><span>${done} / ${set.items.length}${
+            complete ? ' · СОБРАНА' : ''
+          }</span></div>
+          <div class="museum-items">${items}</div>
+        </div>`;
+      }).join('');
+    }
+    if (this.el.shopMuseumBoard) {
+      this.el.shopMuseumBoard.innerHTML = game
+        .museumLeaderboard()
+        .map(
+          (row) => `<div class="museum-board-row ${row.me ? 'me' : ''}">
+            <span class="mb-place">${row.place}</span>
+            <span class="mb-name">${row.me ? escapeHtml(row.name) : '••••••'}</span>
+            <span class="mb-full">${row.full}</span>
+            <span class="mb-value">${coinHTML(row.value)}</span>
+          </div>`
+        )
+        .join('');
     }
   }
 
@@ -1876,18 +2028,20 @@ export class UI {
     const loc = game.location;
     const stat = game.locationStats[loc.id];
 
-    this.el.magnetCards.innerHTML = MAGNETS.map((m) =>
-      cardHTML(m, 'magnet', {
+    this.el.magnetCards.innerHTML = MAGNETS.map((m) => {
+      const owned = game.ownedMagnets.has(m.id);
+      return cardHTML(owned ? game.magnetFor(m.id) : m, 'magnet', {
         equipped: magnet && magnet.id === m.id,
-        owned: game.ownedMagnets.has(m.id),
-      })
-    ).join('');
-    this.el.ropeCards.innerHTML = ROPES.map((r) =>
-      cardHTML(r, 'rope', {
+        owned,
+      });
+    }).join('');
+    this.el.ropeCards.innerHTML = ROPES.map((r) => {
+      const owned = game.ownedRopes.has(r.id);
+      return cardHTML(owned ? game.ropeFor(r.id) : r, 'rope', {
         equipped: rope && rope.id === r.id,
-        owned: game.ownedRopes.has(r.id),
-      })
-    ).join('');
+        owned,
+      });
+    }).join('');
 
     this.el.locName.textContent = loc.name;
     this.el.locTagline.textContent = loc.tagline;

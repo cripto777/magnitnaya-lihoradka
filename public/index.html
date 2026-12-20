@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=48" />
+    <link rel="stylesheet" href="styles.css?v=50" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -214,8 +214,12 @@
                 <span class="overline">Обмен</span>
                 <b>СКЛАД</b>
               </button>
+              <button class="shop-tab" type="button" data-shop-tab="museum">
+                <span class="overline">Коллекция</span>
+                <b>МУЗЕЙ</b>
+              </button>
             </div>
-            <button class="back-btn shop-tab-next" id="btn-shop-switch" type="button" aria-label="Склад">→</button>
+            <button class="back-btn shop-tab-next" id="btn-shop-switch" type="button" aria-label="Следующий раздел">→</button>
           </header>
 
           <div class="shop-wallets">
@@ -282,11 +286,17 @@
             <div class="pick-group" data-shop-group="magnets">
               <div class="pick-head"><h3>Магниты</h3><span class="dim">сила и радиус</span></div>
               <div class="cards shop-cards" id="shop-magnets"></div>
+              <div class="pick-head upgrade-head"><h3>Улучшения магнитов</h3><span class="dim">за монеты</span></div>
+              <div class="upgrade-list" id="shop-upgrade-magnets"></div>
+              <p class="upgrade-note">Улучшения покупаются за монеты. Они повышают только силу и радиус магнита и не заменяют товары за алмазы.</p>
             </div>
 
             <div class="pick-group" data-shop-group="ropes">
               <div class="pick-head"><h3>Верёвки</h3><span class="dim">прочность, длина, скорость</span></div>
               <div class="cards shop-cards" id="shop-ropes"></div>
+              <div class="pick-head upgrade-head"><h3>Улучшения верёвок</h3><span class="dim">за монеты</span></div>
+              <div class="upgrade-list" id="shop-upgrade-ropes"></div>
+              <p class="upgrade-note">Улучшения покупаются за монеты. Они повышают только прочность и скорость сматывания и не заменяют товары за алмазы.</p>
             </div>
 
             <div class="pick-group" data-shop-group="food">
@@ -320,10 +330,19 @@
 
           <div class="shop-warehouse-page hidden" id="shop-warehouse-page">
             <div class="pick-head"><h3>Склад</h3><span class="dim" id="shop-warehouse-rate"></span></div>
-            <p class="paid-note">Находки после заброса лежат здесь. Цена меняется каждый день и одна для всех игроков.</p>
+            <p class="paid-note">Находки после заброса лежат здесь. Цена меняется каждый день и одна для всех игроков. Редкие находки можно продать или сдать в музей.</p>
             <div class="warehouse-list" id="shop-warehouse"></div>
             <div class="warehouse-total"><span>Всего на складе</span><b id="shop-warehouse-total">0</b></div>
             <button class="primary-btn" id="btn-sell-all" type="button">ПРОДАТЬ ВСЁ</button>
+          </div>
+
+          <div class="shop-museum-page hidden" id="shop-museum-page">
+            <div class="pick-head"><h3>🏛 Музей находок</h3><span class="dim" id="shop-museum-stats"></span></div>
+            <p class="paid-note">Редкие находки со склада можно не продавать, а сдавать сюда. Полная коллекция — когда собраны все её экспонаты.</p>
+            <div class="museum-sets" id="shop-museum-sets"></div>
+            <div class="pick-head museum-board-head"><h3>Рейтинг коллекционеров</h3><span class="dim">место · коллекций · стоимость</span></div>
+            <div class="museum-board" id="shop-museum-board"></div>
+            <p class="paid-note">Никнеймы других игроков закрыты. Показан только твой никнейм.</p>
           </div>
 
           <div class="panel-cta">
@@ -1052,7 +1071,7 @@
           <p class="overline">Новая партия</p>
           <h2 id="reset-title">НАЧАТЬ СНАЧАЛА?</h2>
           <p class="reset-text">
-            Монеты, покупки, открытые карты, клады и задания обнулятся. Вернуть старый прогресс
+            Монеты, покупки, улучшения, коллекция музея, открытые карты, клады и задания обнулятся. Вернуть старый прогресс
             будет нельзя.
           </p>
           <div class="reset-actions">
@@ -1086,6 +1105,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=48"></script>
+    <script type="module" src="src/main.js?v=50"></script>
   </body>
 </html>
