@@ -33,6 +33,7 @@ export const GEM_ITEMS = {
   flashlight: { price: 5, kind: "permanent" },
   coin_bag: { price: 5, kind: "instant" },
   balloon_air: { price: 10, kind: "permanent" },
+  harpoon_infinite_ammo: { price: 5, kind: "permanent" },
   cloak_magic: { price: 50, kind: "permanent" },
   repeller_moray: { price: 50, kind: "permanent" },
   repeller_beaver: { price: 100, kind: "permanent" },

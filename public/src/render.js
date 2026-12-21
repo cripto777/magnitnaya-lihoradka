@@ -8963,8 +8963,17 @@ export class Renderer {
     }
     ctx.restore();
 
+    // дальние рифы в синеве
+    ctx.fillStyle = 'rgba(5, 78, 96, 0.55)';
+    for (let i = 0; i < 5; i++) {
+      const rx = W * (i / 4.4) + Math.sin(i * 2.1) * 30;
+      ctx.beginPath();
+      ctx.ellipse(rx, H * 0.8, W * 0.16, H * 0.1, 0, Math.PI, TAU);
+      ctx.fill();
+    }
+
     // песчаное дно
-    const bedY = scene.bedY + 60;
+    const bedY = scene.bedY + 20;
     const bed = ctx.createLinearGradient(0, bedY - 40, 0, H);
     bed.addColorStop(0, '#d8c79a');
     bed.addColorStop(1, '#8a7a52');
@@ -8986,6 +8995,84 @@ export class Renderer {
       ctx.fillStyle = i % 2 ? '#8a7a5a' : '#6f6a52';
       ctx.beginPath();
       ctx.ellipse(x, bedY - 6, 22 + (i % 3) * 6, 10, 0, Math.PI, TAU);
+      ctx.fill();
+    }
+
+    // подводные растения
+    for (let i = 0; i < 12; i++) {
+      const x = W * (0.04 + i * 0.083);
+      const hh = 34 + ((i * 37) % 46);
+      ctx.strokeStyle = i % 2 ? 'rgba(60, 150, 92, 0.75)' : 'rgba(40, 124, 110, 0.7)';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      const sway = Math.sin(t * 1.4 + i) * 9;
+      ctx.beginPath();
+      ctx.moveTo(x, bedY);
+      ctx.quadraticCurveTo(x + sway, bedY - hh * 0.55, x + sway * 1.7, bedY - hh);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 3, bedY);
+      ctx.quadraticCurveTo(x + 10 + sway, bedY - hh * 0.4, x + 9 + sway * 1.3, bedY - hh * 0.8);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+
+    // стайка мелких рыбок у рифа
+    for (let i = 0; i < 14; i++) {
+      const x = W * (0.1 + ((i * 0.073) % 0.86)) + Math.sin(t * 1.1 + i * 1.7) * 24;
+      const y = H * (0.3 + ((i * 0.137) % 0.46)) + Math.cos(t * 0.9 + i) * 9;
+      const dir = i % 2 ? 1 : -1;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(dir, 1);
+      ctx.fillStyle = ['#ffd257', '#ff8a5b', '#5bd8e8', '#b48aff', '#8affb0'][i % 5];
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7, 3.4, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-5, 0);
+      ctx.lineTo(-11, -4);
+      ctx.lineTo(-11, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#14242a';
+      ctx.beginPath();
+      ctx.arc(4, -0.8, 1, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // медузы
+    for (let i = 0; i < 3; i++) {
+      const jx = W * (0.22 + i * 0.27) + Math.sin(t * 0.5 + i * 2) * 28;
+      const jy = H * (0.26 + i * 0.09) + Math.sin(t * 0.8 + i) * 14;
+      ctx.save();
+      ctx.translate(jx, jy);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = 'rgba(205, 240, 255, 0.55)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, Math.PI, TAU);
+      ctx.quadraticCurveTo(0, 8, -13, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(220, 250, 255, 0.45)';
+      ctx.lineWidth = 1.4;
+      for (let k = -2; k <= 2; k++) {
+        ctx.beginPath();
+        ctx.moveTo(k * 4, 2);
+        ctx.quadraticCurveTo(k * 4 + Math.sin(t * 3 + k) * 5, 16, k * 4 + Math.sin(t * 2.4 + k) * 7, 28);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // светящиеся частички планктона
+    for (let i = 0; i < 26; i++) {
+      const px = W * ((i * 0.171) % 1) + Math.sin(t * 0.6 + i) * 16;
+      const py = H * ((i * 0.263) % 0.9) + Math.cos(t * 0.5 + i * 1.3) * 12;
+      ctx.fillStyle = i % 3 ? 'rgba(210, 255, 250, 0.35)' : 'rgba(255, 240, 180, 0.4)';
+      ctx.beginPath();
+      ctx.arc(px, py, 1 + (i % 3) * 0.5, 0, TAU);
       ctx.fill();
     }
 
@@ -9083,6 +9170,9 @@ export class Renderer {
       ctx.restore();
     }
 
+    // разбитый корабль на дне: в трюм можно заплыть и спрятаться
+    this.drawDiveWreck(ctx, game, t);
+
     // мелкие грузы
     for (const it of d.cargo) {
       if (it.taken) continue;
@@ -9090,27 +9180,45 @@ export class Renderer {
       const y = it.y + bob;
       ctx.save();
       ctx.globalAlpha = 0.92;
-      const glow = ctx.createRadialGradient(it.x, y, 2, it.x, y, 28);
-      glow.addColorStop(0, 'rgba(255, 230, 140, 0.5)');
+      const glowR = it.wreck ? 46 : 28;
+      const glow = ctx.createRadialGradient(it.x, y, 2, it.x, y, glowR);
+      glow.addColorStop(0, it.wreck ? 'rgba(255, 220, 110, 0.7)' : 'rgba(255, 230, 140, 0.5)');
       glow.addColorStop(1, 'rgba(255, 220, 120, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(it.x, y, 28, 0, TAU);
+      ctx.arc(it.x, y, glowR, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = it.color;
-      roundRect(ctx, it.x - 11, y - 9, 22, 18, 4);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(60, 48, 26, 0.7)';
-      ctx.lineWidth = 1.2;
-      roundRect(ctx, it.x - 11, y - 9, 22, 18, 4);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(60, 48, 26, 0.5)';
-      ctx.beginPath();
-      ctx.moveTo(it.x - 8, y - 2);
-      ctx.lineTo(it.x + 8, y - 2);
-      ctx.moveTo(it.x, y - 9);
-      ctx.lineTo(it.x, y + 9);
-      ctx.stroke();
+      if (it.wreck) {
+        // сундучок с золотом в трюме
+        ctx.fillStyle = '#7a4a24';
+        roundRect(ctx, it.x - 15, y - 10, 30, 20, 5);
+        ctx.fill();
+        ctx.fillStyle = '#e8b84a';
+        roundRect(ctx, it.x - 15, y - 12, 30, 8, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ffe08a';
+        roundRect(ctx, it.x - 4, y - 2, 8, 8, 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60, 38, 18, 0.7)';
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, it.x - 15, y - 10, 30, 20, 5);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = it.color;
+        roundRect(ctx, it.x - 11, y - 9, 22, 18, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60, 48, 26, 0.7)';
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, it.x - 11, y - 9, 22, 18, 4);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(60, 48, 26, 0.5)';
+        ctx.beginPath();
+        ctx.moveTo(it.x - 8, y - 2);
+        ctx.lineTo(it.x + 8, y - 2);
+        ctx.moveTo(it.x, y - 9);
+        ctx.lineTo(it.x, y + 9);
+        ctx.stroke();
+      }
       ctx.restore();
 
       if (d.pin > 0.25) {
@@ -9129,63 +9237,41 @@ export class Renderer {
       }
     }
 
-    // мурена
-    const m = d.moray;
-    ctx.save();
-    ctx.translate(m.x, m.y);
-    ctx.scale(m.dir >= 0 ? 1 : -1, 1);
-    const wig = Math.sin(t * 4) * 7;
-    ctx.strokeStyle = '#7e9a3e';
-    ctx.lineWidth = 12;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-10, 0);
-    ctx.quadraticCurveTo(8, -10, 26, -2);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(238, 214, 96, 0.8)';
-    ctx.lineWidth = 2.2;
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath();
-      ctx.moveTo(-4 + i * 6, -7);
-      ctx.lineTo(-2 + i * 6, 7);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = '#5f7a3a';
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(-8, 0);
-    ctx.quadraticCurveTo(-26, wig, -42, 4 - wig * 0.6);
-    ctx.stroke();
-    ctx.fillStyle = '#8fa848';
-    ctx.beginPath();
-    ctx.ellipse(30, -3, 10, 8, -0.1, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#5a1f1a';
-    ctx.beginPath();
-    ctx.moveTo(35, -2);
-    ctx.lineTo(45, -6);
-    ctx.lineTo(45, 4);
-    ctx.lineTo(35, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#f0ead0';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(37, 0);
-    ctx.lineTo(38, 4);
-    ctx.stroke();
-    ctx.fillStyle = '#f2d24a';
-    ctx.beginPath();
-    ctx.arc(31, -7, 2.4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#1d2214';
-    ctx.beginPath();
-    ctx.arc(31.6, -7, 1.2, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    // морские звери: мурена, акула, осьминог, скат и кит
+    for (const a of d.animals || []) this.drawDiveAnimal(ctx, game, a, t);
 
-    // ныряльщик с маской и пинпойнтером
-    const face = d.target && d.target.x < d.x ? -1 : 1;
+    // вспышка выстрела из подводного ружья
+    if (d.shotFx) {
+      const f = d.shotFx;
+      const k = Math.max(0, f.t / f.max);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + k * 0.65;
+      ctx.strokeStyle = f.hit ? '#fff2a8' : 'rgba(200, 240, 255, 0.7)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(f.x1, f.y1);
+      ctx.lineTo(f.x2, f.y2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(f.x1, f.y1);
+      ctx.lineTo(f.x2, f.y2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(220,255,255,0.7)';
+      for (let i = 0; i < 5; i++) {
+        const bx = f.x2 + Math.sin(t * 9 + i * 1.7) * (12 + i * 4);
+        const by = f.y2 - 8 - i * 7 - ((t * 30 + i * 9) % 18);
+        ctx.beginPath();
+        ctx.arc(bx, by, 2 + (i % 2), 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ныряльщик с маской и подводным ружьём
+    const face = d.face || (d.target && d.target.x < d.x ? -1 : 1);
     ctx.save();
     ctx.translate(d.x, d.y);
     ctx.scale(face, 1);
@@ -9222,20 +9308,38 @@ export class Renderer {
     ctx.moveTo(24, -6);
     ctx.quadraticCurveTo(18, -22, 28, -24);
     ctx.stroke();
-    // рука с пинпойнтером
+    // рука с подводным ружьём или пинпойнтером
     ctx.strokeStyle = '#2a5872';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(14, 5);
     ctx.lineTo(30, 13);
     ctx.stroke();
-    ctx.fillStyle = '#3f4a52';
-    roundRect(ctx, 29, 10, 14, 5, 2.5);
-    ctx.fill();
-    ctx.fillStyle = d.pin > 0.35 ? '#a8f06a' : '#f06a5a';
-    ctx.beginPath();
-    ctx.arc(44, 12.5, 2, 0, TAU);
-    ctx.fill();
+    if (game.hasHarpoon) {
+      ctx.fillStyle = '#3c4650';
+      roundRect(ctx, 26, 8, 34, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = '#6b7a86';
+      roundRect(ctx, 54, 9.5, 20, 3.4, 1.7);
+      ctx.fill();
+      ctx.fillStyle = '#f0b040';
+      roundRect(ctx, 34, 15, 10, 8, 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd257';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(39, 23);
+      ctx.lineTo(42, 29);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#3f4a52';
+      roundRect(ctx, 29, 10, 14, 5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = d.pin > 0.35 ? '#a8f06a' : '#f06a5a';
+      ctx.beginPath();
+      ctx.arc(44, 12.5, 2, 0, TAU);
+      ctx.fill();
+    }
     // баллон
     ctx.fillStyle = '#c8ccd2';
     roundRect(ctx, -22, -16, 20, 9, 4.5);
@@ -9253,44 +9357,109 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // HUD: воздух, здоровье, грузы.
+    // HUD: воздух, здоровье, грузы, патроны и подсказка.
     // Рисуем в координатах экрана, чтобы он не уезжал вместе с камерой.
     ctx.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
     const SW = this.viewW;
     const SH = this.viewH;
     const pad = 26;
-    ctx.fillStyle = 'rgba(3, 30, 40, 0.55)';
-    roundRect(ctx, pad, pad, Math.min(430, SW * 0.4), 74, 12);
+    const panelW = Math.min(440, SW - pad * 2);
+    const panelH = 104;
+    ctx.fillStyle = 'rgba(3, 30, 40, 0.62)';
+    roundRect(ctx, pad, pad, panelW, panelH, 14);
     ctx.fill();
-    ctx.fillStyle = '#d8f8ff';
-    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.strokeStyle = 'rgba(140, 235, 240, 0.25)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, pad, pad, panelW, panelH, 14);
+    ctx.stroke();
+
+    const barW = Math.max(70, Math.min(240, panelW - 190));
     ctx.textAlign = 'left';
+    ctx.fillStyle = '#d8f8ff';
+    ctx.font = '700 12px system-ui, sans-serif';
     ctx.fillText('ВОЗДУХ', pad + 16, pad + 22);
-    const barW = Math.min(280, SW * 0.26);
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    roundRect(ctx, pad + 16, pad + 30, barW, 10, 5);
+    roundRect(ctx, pad + 84, pad + 13, barW, 10, 5);
     ctx.fill();
-    const oxyK = clamp(d.oxy / 34, 0, 1);
+    const oxyK = game.airBalloon ? 1 : clamp(d.oxy / 34, 0, 1);
     ctx.fillStyle = oxyK > 0.35 ? '#7ae0e0' : '#ff8a70';
-    roundRect(ctx, pad + 16, pad + 30, Math.max(2, barW * oxyK), 10, 5);
+    roundRect(ctx, pad + 84, pad + 13, Math.max(2, barW * oxyK), 10, 5);
     ctx.fill();
+    ctx.fillStyle = game.airBalloon ? '#9affd0' : '#9fdfe8';
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillText(game.airBalloon ? '∞' : `${Math.ceil(d.oxy)} с`, pad + 94 + barW, pad + 22);
+
+    const hpK = clamp(game.health / game.maxHealth, 0, 1);
+    ctx.fillStyle = '#ffd0d0';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.fillText('ЗДОРОВЬЕ', pad + 16, pad + 48);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    roundRect(ctx, pad + 104, pad + 39, barW, 10, 5);
+    ctx.fill();
+    ctx.fillStyle = hpK > 0.6 ? '#5fd97b' : hpK > 0.3 ? '#ffb545' : '#ff5b48';
+    roundRect(ctx, pad + 104, pad + 39, Math.max(2, barW * hpK), 10, 5);
+    ctx.fill();
+    ctx.fillStyle = '#ffe1a8';
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillText(`${Math.round(game.health)} / ${game.maxHealth}`, pad + 114 + barW, pad + 48);
+
     ctx.fillStyle = '#d8f8ff';
     ctx.font = '600 12px system-ui, sans-serif';
-    ctx.fillText(`Грузы: ${d.collected.length} · ${d.value} монет`, pad + 16, pad + 62);
-    ctx.fillStyle = '#ffe08a';
+    ctx.fillText(`Грузы: ${d.collected.length} · ${d.value} монет`, pad + 16, pad + 74);
+    const ammoText = game.infiniteAmmo
+      ? 'Патроны: ∞'
+      : game.hasHarpoon
+        ? `Патроны: ${game.harpoonAmmo}`
+        : 'Ружьё: нет';
     ctx.textAlign = 'right';
-    ctx.fillText(`Здоровье ${Math.round((game.health / game.maxHealth) * 100)}%`, pad + Math.min(414, SW * 0.4) - 16, pad + 22);
+    ctx.fillStyle = game.infiniteAmmo
+      ? '#9affd0'
+      : game.hasHarpoon && game.harpoonAmmo > 0
+        ? '#ffe08a'
+        : '#ffb0a0';
+    ctx.fillText(ammoText, pad + panelW - 16, pad + 74);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = d.inWreck ? '#9affd0' : 'rgba(200, 240, 245, 0.75)';
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.fillText(
+      d.inWreck ? 'ТРЮМ КОРАБЛЯ · звери не достанут' : 'В воде кусают. Трюм — укрытие.',
+      pad + 16,
+      pad + 94
+    );
+
+    // красная вспышка при укусе
+    if (d.hurtFlash > 0) {
+      const g = ctx.createRadialGradient(
+        SW / 2,
+        SH / 2,
+        Math.min(SW, SH) * 0.25,
+        SW / 2,
+        SH / 2,
+        Math.max(SW, SH) * 0.7
+      );
+      g.addColorStop(0, 'rgba(255, 40, 40, 0)');
+      g.addColorStop(1, `rgba(255, 30, 30, ${clamp(d.hurtFlash / 0.55, 0, 1) * 0.55})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, SW, SH);
+    }
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(230, 255, 255, 0.72)';
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.fillText(
-      game.mangroveAnchorPending
-        ? 'Плыви к корням справа: там якорь. Берегись мурены!'
-        : 'Веди пальцем — плыви. Пинпойнтер пищит у груза. Мурена кусается!',
-      SW / 2,
-      SH - 28
-    );
+    ctx.fillStyle = 'rgba(230, 255, 255, 0.78)';
+    ctx.font = '600 11px system-ui, sans-serif';
+    const hintLines = game.mangroveAnchorPending
+      ? ['Плыви к корням справа: там якорь. Берегись мурены!']
+      : game.hasHarpoon
+        ? [
+            'Нажми на акулу, ската или осьминога — выстрел.',
+            'В кита не стреляй: штраф 1000! Мурену ружьё не берёт.',
+          ]
+        : [
+            'Веди пальцем — плыви. Прячься в трюме корабля.',
+            'Для охоты купи подводное ружьё в магазине.',
+          ];
+    hintLines.forEach((line, i) => {
+      ctx.fillText(line, SW / 2, SH - 34 - (hintLines.length - 1 - i) * 15);
+    });
 
     // Якорь за краем экрана: стрелка у края показывает, куда плыть.
     if (game.mangroveAnchorPending) {
@@ -9314,6 +9483,468 @@ export class Renderer {
       }
     }
     ctx.restore();
+  }
+
+  /** Разбитый корабль на дне во время ныряния. */
+  drawDiveWreck(ctx, game, t) {
+    const w = game.diveWreck();
+    const left = w.x - w.w * 0.5;
+    const right = w.x + w.w * 0.5;
+    const top = w.top;
+    const bottom = w.bottom;
+    const inner = w.inside;
+    ctx.save();
+
+    // тень на песке
+    ctx.fillStyle = 'rgba(4, 30, 36, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(w.x, bottom + 6, w.w * 0.58, 16, 0, 0, TAU);
+    ctx.fill();
+
+    // тёмный трюм: в него можно заплыть
+    const cabin = ctx.createLinearGradient(0, top, 0, bottom);
+    cabin.addColorStop(0, 'rgba(3, 20, 28, 0.94)');
+    cabin.addColorStop(0.6, 'rgba(8, 34, 38, 0.95)');
+    cabin.addColorStop(1, 'rgba(20, 42, 38, 0.96)');
+    ctx.fillStyle = cabin;
+    ctx.beginPath();
+    ctx.moveTo(left + w.w * 0.1, top + 20);
+    ctx.quadraticCurveTo(w.x, top - 6, right - w.w * 0.04, top + 16);
+    ctx.quadraticCurveTo(right + 10, top + w.h * 0.6, right - w.w * 0.02, bottom - 22);
+    ctx.lineTo(left + w.w * 0.12, bottom - 22);
+    ctx.closePath();
+    ctx.fill();
+
+    // мягкий свет в трюме
+    const glow = ctx.createRadialGradient(
+      inner.x + inner.w * 0.4,
+      inner.y + inner.h * 0.5,
+      4,
+      inner.x + inner.w * 0.4,
+      inner.y + inner.h * 0.5,
+      inner.w * 0.9
+    );
+    glow.addColorStop(0, 'rgba(255, 214, 120, 0.22)');
+    glow.addColorStop(1, 'rgba(255, 214, 120, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(inner.x - 20, inner.y - 10, inner.w + 40, inner.h + 20);
+
+    // рёбра корпуса внутри
+    ctx.strokeStyle = 'rgba(120, 80, 46, 0.35)';
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 4; i++) {
+      const rx = left + w.w * (0.34 + i * 0.15);
+      ctx.beginPath();
+      ctx.moveTo(rx, top + 16);
+      ctx.quadraticCurveTo(rx + 8, (top + bottom) / 2, rx, bottom - 22);
+      ctx.stroke();
+    }
+
+    // обшивка корпуса: толстые доски
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#5d3c22';
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(left + w.w * 0.13, top + 10);
+    ctx.quadraticCurveTo(w.x, top - 12, right - w.w * 0.05, top + 10);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#4a2d18';
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(left + w.w * 0.06, bottom - 24);
+    ctx.quadraticCurveTo(w.x, bottom + 16, right - w.w * 0.03, bottom - 24);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#5d3c22';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(right - w.w * 0.055, bottom - 22);
+    ctx.quadraticCurveTo(right + 14, top + w.h * 0.55, right - w.w * 0.05, top + 10);
+    ctx.stroke();
+
+    // швы досок
+    ctx.strokeStyle = 'rgba(30, 16, 8, 0.5)';
+    ctx.lineWidth = 1.6;
+    for (let i = 1; i <= 3; i++) {
+      const yy = bottom - 22 + i * 7;
+      ctx.beginPath();
+      ctx.moveTo(left + w.w * 0.14, yy - 2);
+      ctx.quadraticCurveTo(w.x, yy + 16, right - w.w * 0.06, yy - 4);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 210, 150, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(left + w.w * 0.16, top + 3);
+    ctx.quadraticCurveTo(w.x, top - 17, right - w.w * 0.07, top + 4);
+    ctx.stroke();
+
+    // иллюминаторы
+    for (let i = 0; i < 2; i++) {
+      const px = right - w.w * 0.17 - i * w.w * 0.11;
+      const py = top + w.h * 0.5 + i * 6;
+      ctx.fillStyle = 'rgba(140, 225, 240, 0.25)';
+      ctx.beginPath();
+      ctx.arc(px, py, 12, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#c8a24a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, 10, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(20, 70, 86, 0.8)';
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, TAU);
+      ctx.fill();
+    }
+
+    // сломанная мачта с лоскутом паруса
+    const mastX = w.x + w.w * 0.16;
+    ctx.strokeStyle = '#4a2f1a';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(mastX, top + 12);
+    ctx.quadraticCurveTo(mastX + 12, top - 28, mastX + 30, top - 58);
+    ctx.stroke();
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(mastX + 4, top - 26);
+    ctx.lineTo(mastX + 54, top - 40);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(216, 204, 170, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(mastX + 10, top - 24);
+    ctx.quadraticCurveTo(mastX + 30 + Math.sin(t * 1.6) * 5, top - 6, mastX + 48, top - 34);
+    ctx.quadraticCurveTo(mastX + 26, top - 28, mastX + 10, top - 24);
+    ctx.fill();
+
+    // вывеска у входа
+    const lx = w.x - w.w * 0.25;
+    const ly = top - 16;
+    ctx.fillStyle = 'rgba(4, 34, 44, 0.78)';
+    roundRect(ctx, lx - 58, ly - 16, 132, 24, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 224, 138, 0.45)';
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, lx - 58, ly - 16, 132, 24, 12);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe8a8';
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ТРЮМ · ВХОД', lx + 8, ly);
+
+    // укрытие внутри: пунктирная рамка и подпись
+    ctx.strokeStyle = 'rgba(150, 255, 220, 0.3)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 7]);
+    roundRect(ctx, inner.x, inner.y, inner.w, inner.h, 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(170, 255, 225, 0.65)';
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.fillText('УКРЫТИЕ', inner.x + inner.w * 0.5, inner.y + 13);
+    ctx.restore();
+  }
+
+  /** Морские звери в подводном мире: мурена, акула, осьминог, скат и кит. */
+  drawDiveAnimal(ctx, game, a, t) {
+    if (a.gone) return;
+    const fade = a.fleeT > 0 ? clamp(a.fleeT / 0.9, 0, 1) : 1;
+    const dir = a.dir >= 0 ? 1 : -1;
+    const wig = Math.sin(t * 5 + a.phase) * 6;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(a.x, a.y);
+
+    if (a.kind === 'moray') {
+      ctx.scale(dir, 1);
+      const mw = Math.sin(t * 4 + a.phase) * 7;
+      ctx.strokeStyle = '#7e9a3e';
+      ctx.lineWidth = 12;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.quadraticCurveTo(8, -10, 26, -2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(238, 214, 96, 0.8)';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-4 + i * 6, -7);
+        ctx.lineTo(-2 + i * 6, 7);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#5f7a3a';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.quadraticCurveTo(-26, mw, -42, 4 - mw * 0.6);
+      ctx.stroke();
+      ctx.fillStyle = '#8fa848';
+      ctx.beginPath();
+      ctx.ellipse(30, -3, 10, 8, -0.1, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#5a1f1a';
+      ctx.beginPath();
+      ctx.moveTo(35, -2);
+      ctx.lineTo(45, -6);
+      ctx.lineTo(45, 4);
+      ctx.lineTo(35, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#f0ead0';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(37, 0);
+      ctx.lineTo(38, 4);
+      ctx.stroke();
+      ctx.fillStyle = '#f2d24a';
+      ctx.beginPath();
+      ctx.arc(31, -7, 2.4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#1d2214';
+      ctx.beginPath();
+      ctx.arc(31.6, -7, 1.2, 0, TAU);
+      ctx.fill();
+      if (game.hasGemItem('repeller_moray')) {
+        ctx.strokeStyle = 'rgba(140, 240, 220, 0.6)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 54 + Math.sin(t * 3) * 3, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else if (a.kind === 'shark') {
+      ctx.scale(dir, 1);
+      const tail = Math.sin(t * 4 + a.phase) * 0.35;
+      ctx.save();
+      ctx.translate(-42, 0);
+      ctx.rotate(tail);
+      ctx.fillStyle = '#5d7184';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-26, -22);
+      ctx.quadraticCurveTo(-14, 0, -26, 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      const body = ctx.createLinearGradient(0, -24, 0, 26);
+      body.addColorStop(0, '#7f96a8');
+      body.addColorStop(0.6, '#5c7284');
+      body.addColorStop(1, '#d6e0e4');
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(46, 2);
+      ctx.quadraticCurveTo(30, -24, -8, -20);
+      ctx.quadraticCurveTo(-40, -14, -46, 2);
+      ctx.quadraticCurveTo(-40, 18, -8, 22);
+      ctx.quadraticCurveTo(32, 24, 46, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(235,245,250,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-30, 10);
+      ctx.quadraticCurveTo(0, 20, 36, 8);
+      ctx.stroke();
+      ctx.fillStyle = '#4e6172';
+      ctx.beginPath();
+      ctx.moveTo(-2, -19);
+      ctx.quadraticCurveTo(6, -48, 24, -19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(8, 10);
+      ctx.quadraticCurveTo(0, 34, 24, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(40, 60, 74, 0.65)';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(14 - i * 5, 2);
+        ctx.lineTo(13 - i * 5, 12);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#28343d';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(26, 10);
+      ctx.quadraticCurveTo(38, 16, 46, 5);
+      ctx.stroke();
+      ctx.fillStyle = '#f4f8f8';
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(31 + i * 4, 11 + i * 0.8);
+        ctx.lineTo(33 + i * 4, 17 + i * 0.5);
+        ctx.lineTo(35 + i * 4, 12 + i * 0.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#0e181f';
+      ctx.beginPath();
+      ctx.arc(26, -5, 3.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#e8f4f8';
+      ctx.beginPath();
+      ctx.arc(27, -6, 1, 0, TAU);
+      ctx.fill();
+    } else if (a.kind === 'octopus') {
+      ctx.scale(dir, 1);
+      const head = ctx.createRadialGradient(-2, -12, 4, 0, 0, 32);
+      head.addColorStop(0, '#c76a9a');
+      head.addColorStop(1, '#7d3566');
+      ctx.fillStyle = head;
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 22, 20, 0, 0, TAU);
+      ctx.fill();
+      for (const ex of [-9, 9]) {
+        ctx.fillStyle = '#f7ead8';
+        ctx.beginPath();
+        ctx.ellipse(ex, -4, 6, 4.6, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#1b1a24';
+        ctx.beginPath();
+        ctx.ellipse(ex, -4, 2.4, 3.6, 0, 0, TAU);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#a34e86';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 7; i++) {
+        const baseX = -20 + i * 7;
+        const phase = t * 3.4 + i * 0.8 + a.phase;
+        ctx.lineWidth = 5.5 - (i % 2);
+        ctx.beginPath();
+        ctx.moveTo(baseX * 0.7, 6);
+        ctx.quadraticCurveTo(
+          baseX + Math.sin(phase) * 12,
+          26,
+          baseX + Math.sin(phase + 0.8) * 18,
+          42 + (i % 3) * 4
+        );
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255, 220, 235, 0.6)';
+      for (let i = 0; i < 5; i++) {
+        const sx = -14 + i * 8 + Math.sin(t * 3.4 + i) * 4;
+        ctx.beginPath();
+        ctx.arc(sx, 30 + (i % 2) * 6, 1.8, 0, TAU);
+        ctx.fill();
+      }
+    } else if (a.kind === 'ray') {
+      ctx.scale(dir, 1);
+      const flap = Math.sin(t * 3.2 + a.phase) * 0.22;
+      ctx.save();
+      ctx.rotate(flap * 0.2);
+      const grad = ctx.createLinearGradient(0, -28, 0, 24);
+      grad.addColorStop(0, '#5e7f9c');
+      grad.addColorStop(1, '#c8d8de');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, -30);
+      ctx.quadraticCurveTo(38, -16, 54, 4);
+      ctx.quadraticCurveTo(26, 10, 0, 22);
+      ctx.quadraticCurveTo(-26, 10, -54, 4);
+      ctx.quadraticCurveTo(-38, -16, 0, -30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(210, 235, 240, 0.35)';
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.arc(-16 + i * 8, -8 + (i % 2) * 6, 2.4, 0, TAU);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#4f6c84';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-2, 20);
+      ctx.quadraticCurveTo(-10, 48 + wig, -26, 62);
+      ctx.stroke();
+      ctx.fillStyle = '#17222c';
+      ctx.beginPath();
+      ctx.arc(12, -12, 2.4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    } else if (a.kind === 'whale') {
+      ctx.scale(dir, 1);
+      const fluke = Math.sin(t * 1.5 + a.phase) * 0.22;
+      ctx.save();
+      ctx.translate(-96, 2);
+      ctx.rotate(fluke);
+      ctx.fillStyle = '#2f5875';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-18, -28, -40, -30);
+      ctx.quadraticCurveTo(-26, -10, -24, 0);
+      ctx.quadraticCurveTo(-26, 10, -40, 30);
+      ctx.quadraticCurveTo(-18, 28, 0, 0);
+      ctx.fill();
+      ctx.restore();
+      const wgrad = ctx.createLinearGradient(0, -42, 0, 46);
+      wgrad.addColorStop(0, '#4a7d9e');
+      wgrad.addColorStop(0.65, '#2f5f82');
+      wgrad.addColorStop(1, '#c8dce4');
+      ctx.fillStyle = wgrad;
+      ctx.beginPath();
+      ctx.moveTo(112, 2);
+      ctx.quadraticCurveTo(86, -44, 10, -42);
+      ctx.quadraticCurveTo(-58, -38, -98, 0);
+      ctx.quadraticCurveTo(-58, 38, 8, 42);
+      ctx.quadraticCurveTo(86, 40, 112, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(235, 246, 250, 0.45)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(28, 22 + i * 3.6);
+        ctx.quadraticCurveTo(62, 26 + i * 3, 96, 10 + i * 1.4);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#2c5878';
+      ctx.beginPath();
+      ctx.moveTo(28, 24);
+      ctx.quadraticCurveTo(8, 56, 54, 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#0c1922';
+      ctx.beginPath();
+      ctx.arc(72, 2, 4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#dff4ff';
+      ctx.beginPath();
+      ctx.arc(73.4, 0.6, 1.3, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#1e3a4d';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(110, 8);
+      ctx.quadraticCurveTo(96, 12, 86, 6);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(220, 250, 255, 0.55)';
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(58 + Math.sin(t * 2 + i) * 5, -44 - i * 9 - ((t * 18 + i * 8) % 16), 2 + (i % 2), 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    if (a.kind === 'whale' && a.alive) {
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = 'rgba(4, 34, 48, 0.72)';
+      roundRect(ctx, a.x - 66, a.y - 86, 132, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#ffe8a8';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('КИТ · НЕ СТРЕЛЯТЬ', a.x, a.y - 71);
+      ctx.restore();
+    }
   }
 
   drawPlayer(ctx, game, scene, t) {

@@ -10,6 +10,7 @@ import {
   VESSELS,
   FOOD,
   GEAR_ITEMS,
+  AMMO_ITEMS,
   LOCATIONS,
   MAGNETS,
   ROPES,
@@ -121,6 +122,10 @@ function vesselIcon(def) {
 
 function gearIcon(kind) {
   const paths = {
+    harpoon:
+      '<path d="M3 17l10-4 5-1.6L28 8M24 5l4 3-4 3M9 15l1.6 4-3.6 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 14l2.6 3.4M15.4 17.2l4.4-1.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+    ammo:
+      '<rect x="9" y="9" width="14" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9V6a4 4 0 0 1 8 0v3M12 14h8M12 19h8M16 14v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
     gloves:
       '<path d="M10 27V13a2 2 0 0 1 4 0v5-8a2 2 0 0 1 4 0v8-6a2 2 0 0 1 4 0v7-3a2 2 0 0 1 4 0v11H10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 22h16" stroke="currentColor" stroke-width="1.4" opacity=".5"/>',
     sneakers:
@@ -825,6 +830,7 @@ export class UI {
       shopRopes: document.getElementById('shop-ropes'),
       shopFood: document.getElementById('shop-food'),
       shopGear: document.getElementById('shop-gear'),
+      shopAmmo: document.getElementById('shop-ammo'),
       shopHp: document.getElementById('shop-hp'),
       shopHpFill: document.getElementById('shop-hp-fill'),
       shopVessels: document.getElementById('shop-vessels'),
@@ -948,6 +954,14 @@ export class UI {
       if (!btn) return;
       this.game.buyEquipment(btn.dataset.gear);
     });
+
+    if (this.el.shopAmmo) {
+      this.el.shopAmmo.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ammo]');
+        if (!btn) return;
+        this.game.buyAmmo(btn.dataset.ammo);
+      });
+    }
 
     this.el.shopVessels.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-vessel]');
@@ -1686,6 +1700,25 @@ export class UI {
         </button>
       </div>`;
     }).join('');
+
+    if (this.el.shopAmmo) {
+      const inf = game.infiniteAmmo;
+      this.el.shopAmmo.innerHTML = AMMO_ITEMS.map((a) => {
+        const price = priceOf(a.id);
+        const affordable = game.coins >= price;
+        return `<div class="gear-card ${inf ? 'owned' : ''}">
+          ${gearIcon('ammo')}
+          <div class="gear-text">
+            <b>${a.name} · ${a.pack} шт</b>
+            <span class="gear-effect">${inf ? 'Бесконечные патроны куплены' : `В запасе: ${game.harpoonAmmo} шт`}</span>
+            <span class="gear-desc">${a.desc}</span>
+          </div>
+          <button class="gear-buy ${affordable ? '' : 'poor'}" data-ammo="${a.id}" type="button" ${inf ? 'disabled' : ''}>
+            ${inf ? '∞' : coinHTML(price)}
+          </button>
+        </div>`;
+      }).join('');
+    }
 
     this.el.shopHint.textContent = game.boat
       ? 'Флот в ангаре. Судно выбирается в снаряжении, там же можно сесть за вёсла.'

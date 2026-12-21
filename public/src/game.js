@@ -16,6 +16,7 @@ import {
   ROPES,
   LOCATIONS,
   GEM_ITEMS,
+  AMMO_ITEMS,
   gemItemDef,
   MUSEUM_SETS,
   MUSEUM_RIVALS,
@@ -88,6 +89,7 @@ export class Game {
     this.gems = 0;
     this.gemOwned = new Set();
     this.gemCharges = {};
+    this.harpoonAmmo = 0;
     this.god = false;
     this.doubleUntil = 0;
     this.waterLevelId = null;
@@ -247,7 +249,14 @@ export class Game {
       t: 0,
       cargo: [],
       collected: [],
-      moray: { x: 0, y: 0, dir: 1, phase: 0, biteT: 0 },
+      animals: [],
+      inWreck: false,
+      hurtT: 0,
+      hurtFlash: 0,
+      shotFx: null,
+      gunHintT: 0,
+      noAmmoT: 0,
+      face: 1,
       pin: 0,
       value: 0,
     };
@@ -299,6 +308,7 @@ export class Game {
           data.knownFood = data.consumable.knownFood;
           data.casts = data.consumable.casts;
           data.warehouse = data.consumable.warehouse;
+          data.harpoonAmmo = data.consumable.harpoonAmmo;
         }
 
         if (typeof data.coins === 'number') this.coins = Math.max(0, data.coins);
@@ -324,6 +334,9 @@ export class Game {
         if (typeof data.casts === 'number') this.casts = Math.max(0, data.casts);
         if (typeof data.bestHaul === 'number') this.bestHaul = Math.max(0, data.bestHaul);
         if (typeof data.health === 'number') this.health = clamp(data.health, 0, 999);
+        if (typeof data.harpoonAmmo === 'number') {
+          this.harpoonAmmo = Math.max(0, Math.floor(data.harpoonAmmo));
+        }
         if (Array.isArray(data.ownedMagnets)) {
           this.ownedMagnets = new Set(data.ownedMagnets.filter((id) => magnetDef(id).id === id));
         }
@@ -788,6 +801,7 @@ export class Game {
         knownFood: [...this.knownFood],
         casts: this.casts,
         warehouse: Object.fromEntries(this.warehouse),
+        harpoonAmmo: this.harpoonAmmo,
       },
 
       bestHaul: this.bestHaul,
@@ -3199,6 +3213,32 @@ export class Game {
     return true;
   }
 
+  /** Покупка рожка патронов для подводного ружья. */
+  buyAmmo(id = 'ammo_harpoon') {
+    const item = AMMO_ITEMS.find((a) => a.id === id);
+    if (!item) return false;
+    if (this.infiniteAmmo) {
+      this.ui.toast('Бесконечные патроны уже действуют', 1800);
+      this.audio.ui();
+      return false;
+    }
+    const price = priceOf(id);
+    if (this.coins < price) {
+      this.ui.toast(`Не хватает ${price - this.coins} монет`, 1800);
+      this.audio.fail();
+      return false;
+    }
+    this.coins -= price;
+    this.harpoonAmmo += item.pack || 5;
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.ui.refreshShop();
+    this.audio.buy();
+    this.haptic('success');
+    this.ui.toast(`Куплено: патроны +${item.pack} шт. В запасе ${this.harpoonAmmo}`, 2200);
+    return true;
+  }
+
   /** Покупка судна: лодка, катер, яхта или корабль. */
   buyVessel(id) {
     const def = vesselDef(id);
@@ -4537,6 +4577,10 @@ export class Game {
       this.audio.unlock();
       if (this.state === 'dive' && this.dive.active) {
         const p = toWorld(e);
+        if (this.tryDiveShot(p.x, p.y)) {
+          e.preventDefault();
+          return;
+        }
         this.dive.target = { x: p.x, y: p.y };
         this.dive.pin = 1;
         e.preventDefault();
@@ -5644,12 +5688,23 @@ export class Game {
 
   get canDive() {
     return (
+      this.health > 0 &&
       this.aboard &&
       !!this.vessel &&
       this.vessel.tier >= 3 &&
       this.ownedGear.has('gear_mask') &&
       this.ownedGear.has('gear_pinpointer')
     );
+  }
+
+  /** Подводное ружьё из магазина. */
+  get hasHarpoon() {
+    return this.ownedGear.has('gear_harpoon');
+  }
+
+  /** Бесконечные патроны из «Платного скарба». */
+  get infiniteAmmo() {
+    return this.hasGemItem('harpoon_infinite_ammo');
   }
 
   toggleDive() {
@@ -5681,6 +5736,11 @@ export class Game {
       this.audio.fail();
       return false;
     }
+    if (this.health <= 0) {
+      this.ui.toast('Здоровье на нуле — поешь и наберёшься сил, чтобы нырять', 2800);
+      this.audio.fail();
+      return false;
+    }
 
     const s = this.scene;
     const d = this.dive;
@@ -5693,13 +5753,99 @@ export class Game {
     d.collected = [];
     d.x = this.boatPosX();
     d.y = s.waterY + 44;
-    d.moray = {
-      x: s.shoreX + s.waterW * 0.72,
-      y: s.bedY - 38,
-      dir: -1,
-      phase: 0,
-      biteT: 2.5,
-    };
+    d.inWreck = false;
+    d.hurtT = 0;
+    d.hurtFlash = 0;
+    d.shotFx = null;
+    d.gunHintT = 0;
+    d.noAmmoT = 0;
+    d.face = 1;
+    const wreck = this.diveWreck();
+    const frac = (f) => s.shoreX + s.waterW * f;
+    const depth = s.bedY - s.waterY;
+    d.animals = [
+      {
+        kind: 'moray',
+        x: frac(0.78),
+        y: s.bedY - 34,
+        homeX: frac(0.78),
+        homeY: s.bedY - 34,
+        dir: -1,
+        phase: 0,
+        biteT: 2.5,
+        biteR: 36,
+        biteCd: 3.8,
+        damage: WORLD.morayDamage,
+        speed: 58,
+        aggro: 170,
+        alive: true,
+      },
+      {
+        kind: 'shark',
+        x: frac(0.28),
+        y: s.waterY + depth * 0.42,
+        homeX: frac(0.28),
+        homeY: s.waterY + depth * 0.42,
+        dir: 1,
+        phase: 1.2,
+        biteT: 1.8,
+        biteR: 46,
+        biteCd: 3.6,
+        damage: 14,
+        speed: 72,
+        aggro: 210,
+        alive: true,
+      },
+      {
+        kind: 'octopus',
+        x: frac(0.86),
+        y: s.waterY + depth * 0.62,
+        homeX: frac(0.86),
+        homeY: s.waterY + depth * 0.62,
+        dir: -1,
+        phase: 2.1,
+        biteT: 2.2,
+        biteR: 38,
+        biteCd: 3.4,
+        damage: 9,
+        speed: 54,
+        aggro: 165,
+        alive: true,
+      },
+      {
+        kind: 'ray',
+        x: frac(0.18),
+        y: s.bedY - 54,
+        homeX: frac(0.18),
+        homeY: s.bedY - 54,
+        dir: 1,
+        phase: 0.6,
+        biteT: 2.8,
+        biteR: 40,
+        biteCd: 3.8,
+        damage: 8,
+        speed: 50,
+        aggro: 160,
+        alive: true,
+      },
+      {
+        kind: 'whale',
+        x: frac(0.58),
+        y: s.waterY + depth * 0.22,
+        homeX: frac(0.58),
+        homeY: s.waterY + depth * 0.22,
+        dir: -1,
+        phase: 0,
+        biteT: 0,
+        biteR: 0,
+        biteCd: 0,
+        damage: 0,
+        speed: 22,
+        aggro: 0,
+        alive: true,
+        fineT: 0,
+      },
+    ];
     d.cargo = [];
     const values = [45, 70, 120, 180, 260, 340];
     for (let i = 0; i < 8; i++) {
@@ -5710,6 +5856,20 @@ export class Game {
         color: ['#ffd257', '#8ae0d0', '#e88a5a', '#d8c8a0'][i % 4],
         bob: Math.random() * TAU,
         taken: false,
+      });
+    }
+    // Клады в трюме разбитого корабля.
+    const inner = wreck.inside;
+    const wreckValues = [260, 340, 420, 500];
+    for (let i = 0; i < 4; i++) {
+      d.cargo.push({
+        x: inner.x + inner.w * (0.16 + i * 0.22),
+        y: inner.y + inner.h * (i % 2 ? 0.4 : 0.68),
+        value: wreckValues[i],
+        color: ['#ffe08a', '#ffd257', '#f6c04a', '#ffe9a8'][i],
+        bob: Math.random() * TAU,
+        taken: false,
+        wreck: true,
       });
     }
     this.state = 'dive';
@@ -5727,8 +5887,8 @@ export class Game {
     this.ui.toast(
       this.isMaldives && this.mangroveAnchorPending
         ? 'Ныряй к мангровым корням справа: пинпойнтер найдёт якорь «Чёрной жемчужины»'
-        : 'Ты нырнул с палубы. Веди пальцем, собирай грузы пинпойнтером и берегись мурены',
-      3600
+        : 'Ты нырнул. Прячься в трюме корабля. Нажми на акулу, ската или осьминога — выстрел. Кита не стреляй: штраф 1000 монет!',
+      4200
     );
     this.audio.plop();
     this.haptic('light');
@@ -5752,14 +5912,21 @@ export class Game {
       this.coins += d.value;
       this.save();
       this.ui.updateMoney(this.coins);
-      this.ui.toast(`Ты всплыл с добычей: мелкие грузы на ${d.value} монет`, 3000);
+      this.ui.toast(
+        `Ты всплыл с добычей: мелкие грузы на ${d.value} монет${reason ? `. ${reason}` : ''}`,
+        reason ? 3600 : 3000
+      );
       this.audio.buy();
       this.haptic('success');
     } else {
       this.ui.toast(reason || 'Ты всплыл пустой: грузы остались на дне', 2400);
       this.audio.plop();
     }
+    d.target = null;
+    d.inWreck = false;
+    d.shotFx = null;
     d.value = 0;
+    this.save();
   }
 
   updateDive(dt) {
@@ -5767,6 +5934,14 @@ export class Game {
     const s = this.scene;
     d.t += dt;
     if (!this.airBalloon) d.oxy = Math.max(0, d.oxy - dt);
+    if (d.hurtT > 0) d.hurtT = Math.max(0, d.hurtT - dt);
+    if (d.hurtFlash > 0) d.hurtFlash = Math.max(0, d.hurtFlash - dt);
+    if (d.gunHintT > 0) d.gunHintT = Math.max(0, d.gunHintT - dt);
+    if (d.noAmmoT > 0) d.noAmmoT = Math.max(0, d.noAmmoT - dt);
+    if (d.shotFx) {
+      d.shotFx.t -= dt;
+      if (d.shotFx.t <= 0) d.shotFx = null;
+    }
 
     if (d.target) {
       const dx = d.target.x - d.x;
@@ -5776,10 +5951,24 @@ export class Game {
         const step = Math.min(len, 190 * dt);
         d.x += (dx / len) * step;
         d.y += (dy / len) * step;
+        d.face = dx < 0 ? -1 : 1;
       }
     }
     d.x = clamp(d.x, s.shoreX + 22, s.worldW - 22);
     d.y = clamp(d.y, s.waterY + 36, s.bedY - 20);
+
+    // Трюм разбитого корабля: укрытие от морских зверей.
+    const wreck = this.diveWreck();
+    const inner = wreck.inside;
+    const inside =
+      d.x >= inner.x &&
+      d.x <= inner.x + inner.w &&
+      d.y >= inner.y &&
+      d.y <= inner.y + inner.h;
+    if (inside && !d.inWreck) {
+      this.ui.toast('Ты в трюме разбитого корабля: здесь звери не достанут', 2800);
+    }
+    d.inWreck = inside;
 
     // Пинпойнтер подсвечивает ближайший груз.
     let nearest = null;
@@ -5809,52 +5998,243 @@ export class Game {
       if (anchorD < 46) this.takeMangroveAnchor();
     }
 
-    // Мурена в воде: кусает, если подплыть близко.
-    const m = d.moray;
-    m.phase += dt;
-    m.biteT = Math.max(0, m.biteT - dt);
-    const hunt = d.t > 5;
-    if (hunt) {
-      const dx = d.x - m.x;
-      const dy = d.y - m.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const speed = 55 + Math.min(45, d.t * 1.5);
-      m.x += (dx / len) * speed * dt;
-      m.y += (dy / len) * speed * dt;
-      m.dir = dx >= 0 ? 1 : -1;
-    } else {
-      m.x += m.dir * 40 * dt;
-      if (m.x < s.shoreX + s.waterW * 0.55 || m.x > s.worldW - 50) m.dir *= -1;
-    }
-    m.x = clamp(m.x, s.shoreX + 22, s.worldW - 24);
-    m.y = clamp(m.y, s.waterY + 40, s.bedY - 18);
-    if (!this.hasGemItem('repeller_moray') && Math.hypot(d.x - m.x, d.y - m.y) < 34 && m.biteT <= 0) {
-      m.biteT = 4.2;
-      if (!this.waterGuard) this.health = Math.max(0, this.health - WORLD.morayDamage);
-      this.ui.updateHealth();
-      this.shake = 0.5;
-      this.audio.fail();
-      this.haptic('error');
-      const dropped = d.collected.pop();
-      if (dropped) {
-        dropped.taken = false;
-        dropped.x = m.x;
-        dropped.y = m.y + 12;
-        d.cargo.push(dropped);
-        d.value = Math.max(0, d.value - dropped.value);
-        this.ui.toast('Мурена укусила и выбила груз из рук', 2400);
-      } else {
-        this.ui.toast('Мурена укусила! Уходи глубже или всплывай', 2200);
+    // Морские звери: патрулируют, атакуют и кусают.
+    if (!Array.isArray(d.animals)) d.animals = [];
+    for (const a of d.animals) {
+      if (a.fineT > 0) a.fineT = Math.max(0, a.fineT - dt);
+      if (a.fleeT > 0) {
+        a.fleeT = Math.max(0, a.fleeT - dt);
+        a.x += (a.dir || 1) * 26 * dt;
+        a.y = Math.max(s.waterY + 30, a.y - 18 * dt);
+        if (a.fleeT <= 0) a.gone = true;
+        continue;
       }
-      d.target = { x: s.shoreX + s.waterW * 0.2, y: s.waterY + 50 };
+      if (!a.alive) continue;
+      a.phase += dt;
+      if (a.biteT > 0) a.biteT = Math.max(0, a.biteT - dt);
+
+      if (a.kind === 'whale') {
+        // Кит мирно плавает и не нападает.
+        a.x += a.dir * a.speed * dt;
+        a.y = a.homeY + Math.sin(a.phase * 0.55) * 10;
+        if (a.x < s.shoreX + s.waterW * 0.35) a.dir = 1;
+        if (a.x > s.shoreX + s.waterW * 0.72) a.dir = -1;
+        a.x = clamp(a.x, s.shoreX + 30, s.worldW - 30);
+        continue;
+      }
+
+      const dx = d.x - a.x;
+      const dy = d.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const morayRepelled = a.kind === 'moray' && this.hasGemItem('repeller_moray');
+      const hunt = !morayRepelled && !inside && dist < a.aggro + 90 && (d.t > 2.2 || dist < a.aggro);
+
+      if (morayRepelled) {
+        // Отпугиватель: мурена обходит ныряльщика стороной.
+        if (dist < 150) {
+          a.x -= (dx / dist) * a.speed * dt;
+          a.y -= (dy / dist) * a.speed * 0.6 * dt;
+          a.dir = dx >= 0 ? -1 : 1;
+        } else {
+          a.x += a.dir * a.speed * 0.35 * dt;
+          if (a.x < s.shoreX + s.waterW * 0.55 || a.x > s.worldW - 50) a.dir *= -1;
+        }
+      } else if (hunt) {
+        const speed = a.speed * (1 + Math.min(0.55, d.t * 0.012));
+        // Звери подплывают с разных сторон и не сливаются в одну точку.
+        const ang =
+          a.kind === 'shark' ? -0.38 : a.kind === 'octopus' ? 0.4 : a.kind === 'ray' ? 0.22 : -0.22;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        const ux = (dx * ca - dy * sa) / dist;
+        const uy = (dx * sa + dy * ca) / dist;
+        a.x += ux * speed * dt;
+        a.y += uy * speed * dt;
+        a.dir = dx >= 0 ? 1 : -1;
+      } else {
+        a.x += a.dir * a.speed * 0.45 * dt;
+        a.y += Math.sin(a.phase * 0.9) * 10 * dt;
+        if (a.x < s.shoreX + 30 || a.x > s.worldW - 30) a.dir *= -1;
+      }
+      a.x = clamp(a.x, s.shoreX + 24, s.worldW - 24);
+      a.y = clamp(a.y, s.waterY + 40, s.bedY - 18);
+      this.keepOutOfWreck(a, wreck);
+
+      if (!inside && !morayRepelled && dist < a.biteR && a.biteT <= 0 && d.hurtT <= 0) {
+        if (this.diveBite(a)) return;
+      }
     }
 
     if (d.oxy <= 0 && !this.airBalloon) {
       this.endDive('Закончился воздух — пришлось всплыть');
     } else if (this.health <= 0) {
-      this.state = 'aim';
-      this.endDive('Мурена искусала: еле выбрался на палубу');
+      this.endDive('Звери искусали — еле выбрался на палубу');
     }
+  }
+
+  /** Разбитый корабль на дне во время ныряния: в трюм можно заплыть и спрятаться. */
+  diveWreck() {
+    const s = this.scene || {
+      shoreX: 140,
+      waterW: 1040,
+      worldW: 1400,
+      waterY: 410,
+      bedY: 640,
+    };
+    const depth = Math.max(120, s.bedY - s.waterY);
+    const w = Math.min(310, Math.max(230, s.waterW * 0.28));
+    const h = Math.min(178, Math.max(126, depth * 0.46));
+    const bottom = s.bedY - 2;
+    const top = bottom - h;
+    const x = clamp(s.shoreX + s.waterW * 0.5, s.shoreX + w * 0.65, s.worldW - w * 0.62);
+    const inside = {
+      x: x - w * 0.22,
+      y: top + 26,
+      w: w * 0.46,
+      h: Math.max(54, h - 52),
+    };
+    return { x, top, bottom, w, h, inside };
+  }
+
+  /** Не пускать морских зверей в корпус корабля. */
+  keepOutOfWreck(a, wreck) {
+    if (a.kind === 'whale') return;
+    const pad = 22;
+    const left = wreck.x - wreck.w * 0.5 - pad;
+    const right = wreck.x + wreck.w * 0.5 + pad;
+    const top = wreck.top - pad;
+    const bottom = wreck.bottom;
+    if (a.x > left && a.x < right && a.y > top && a.y < bottom) {
+      const dl = a.x - left;
+      const dr = right - a.x;
+      const dt = a.y - top;
+      if (dl <= dr && dl <= dt) a.x = left;
+      else if (dr <= dt) a.x = right;
+      else a.y = top;
+    }
+  }
+
+  /** Укус морского зверя под водой. Возвращает true, если здоровье упало до нуля. */
+  diveBite(a) {
+    const d = this.dive;
+    const names = { shark: 'Акула', octopus: 'Осьминог', ray: 'Скат', moray: 'Мурена' };
+    a.biteT = a.biteCd || 3.6;
+    d.hurtT = 0.7;
+    d.hurtFlash = 0.55;
+    if (!this.waterGuard) this.health = Math.max(0, this.health - a.damage);
+    this.ui.updateHealth();
+    this.shake = 0.5;
+    this.audio.fail();
+    this.haptic('error');
+    const dx = d.x - a.x;
+    const dy = d.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    d.target = {
+      x: clamp(d.x + (dx / len) * 150, this.scene.shoreX + 22, this.scene.worldW - 22),
+      y: clamp(d.y + (dy / len) * 110, this.scene.waterY + 36, this.scene.bedY - 20),
+    };
+    const hint =
+      a.kind === 'moray' && !this.hasGemItem('repeller_moray')
+        ? ' Отпугиватель мурены продаётся за алмазы.'
+        : '';
+    this.ui.toast(`${names[a.kind] || 'Зверь'} укусил! Здоровье −${a.damage}.${hint}`, 2600);
+    if (this.health <= 0) {
+      this.endDive(`${names[a.kind] || 'Звери'} искусали — еле выбрался на палубу`);
+      return true;
+    }
+    return false;
+  }
+
+  /** Выстрел из подводного ружья по нажатию на зверя. */
+  tryDiveShot(x, y) {
+    const d = this.dive;
+    if (!d.active || !Array.isArray(d.animals)) return false;
+    let target = null;
+    let best = 9999;
+    for (const a of d.animals) {
+      if (!a.alive || a.gone || a.fleeT > 0) continue;
+      const r = a.kind === 'whale' ? 96 : 48;
+      const clickD = Math.hypot(x - a.x, y - a.y);
+      if (clickD > r) continue;
+      if (Math.hypot(a.x - d.x, a.y - d.y) > 440) continue;
+      if (clickD < best) {
+        best = clickD;
+        target = a;
+      }
+    }
+    if (!target) return false;
+
+    if (!this.hasHarpoon) {
+      if (d.gunHintT <= 0) {
+        d.gunHintT = 2.5;
+        this.ui.toast('Нужно подводное ружьё — продаётся в магазине за 5000 монет', 2600);
+        this.audio.fail();
+      }
+      return true;
+    }
+
+    if (!this.infiniteAmmo && this.harpoonAmmo <= 0) {
+      if (d.noAmmoT <= 0) {
+        d.noAmmoT = 2.5;
+        this.ui.toast('Патроны кончились — купи рожок на 5 патронов в магазине', 2600);
+        this.audio.fail();
+      }
+      return true;
+    }
+
+    if (!this.infiniteAmmo) {
+      this.harpoonAmmo = Math.max(0, this.harpoonAmmo - 1);
+      this.save();
+    }
+    d.target = null;
+    d.face = target.x < d.x ? -1 : 1;
+    d.shotFx = {
+      x1: d.x + d.face * 26,
+      y1: d.y - 2,
+      x2: target.x,
+      y2: target.y,
+      t: 0.22,
+      max: 0.22,
+      hit: true,
+    };
+    this.audio.clank(1);
+
+    // Мурену ружьё не берёт: помогает только отпугиватель за алмазы.
+    if (target.kind === 'moray') {
+      d.shotFx.hit = false;
+      this.ui.toast('Мурену ружьё не берёт. Только отпугиватель мурены за алмазы!', 2800);
+      this.haptic('error');
+      return true;
+    }
+
+    // Кита убивать нельзя: штраф 1000 монет.
+    if (target.kind === 'whale') {
+      if (target.fineT > 0) return true;
+      target.fineT = 1.2;
+      const fine = Math.min(this.coins, 1000);
+      this.coins = Math.max(0, this.coins - fine);
+      this.save();
+      this.ui.updateMoney(this.coins);
+      this.ui.toast(`Кита убивать нельзя! Штраф ${fine} монет`, 3000);
+      this.audio.fail();
+      this.haptic('error');
+      this.shake = 0.6;
+      return true;
+    }
+
+    // Акула, скат и осьминог отгоняются одним выстрелом.
+    target.alive = false;
+    target.fleeT = 0.9;
+    target.dir = target.x >= d.x ? 1 : -1;
+    const down = {
+      shark: 'Акула отогнана — больше не помешает',
+      octopus: 'Осьминог отогнан — больше не помешает',
+      ray: 'Скат отогнан — больше не помешает',
+    };
+    this.ui.toast(down[target.kind] || 'Зверь отогнан', 2200);
+    this.haptic('success');
+    this.save();
+    return true;
   }
 
   /** Спецнаходки заброса: золотой ключ, задания и оставшиеся клады локации. */
