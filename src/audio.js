@@ -12,6 +12,7 @@ export class AudioKit {
     this.noiseBuf = null;
     this.muted = false;
     this.alarmTimer = null;
+    this.heatAlarmTimer = null;
   }
 
   // Тревога при нулевом здоровье: короткий двойной сигнал каждую секунду.
@@ -34,7 +35,35 @@ export class AudioKit {
     this.alarmTimer = null;
   }
 
+  // Перегрев на Мальдивах: быстрый высокий тройной писк. Он не похож на
+  // низкий двойной сигнал нулевого здоровья, чтобы их нельзя было спутать.
+  startHeatAlarm() {
+    this.unlock();
+    if (this.heatAlarmTimer) return;
+    const beat = () => {
+      if (this.muted) return;
+      for (let i = 0; i < 3; i++) {
+        this.tone({ freq: 1320, to: 1180, dur: 0.07, type: 'square', gain: 0.055, delay: i * 0.11 });
+      }
+    };
+    beat();
+    this.heatAlarmTimer = setInterval(beat, 900);
+  }
+
+  stopHeatAlarm() {
+    if (!this.heatAlarmTimer) return;
+    clearInterval(this.heatAlarmTimer);
+    this.heatAlarmTimer = null;
+  }
+
   unlock() {
+    // На iPhone звук страницы зависит от аудиосессии. Режим playback играет
+    // даже при включённом бесшумном переключателе.
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {}
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -49,10 +78,24 @@ export class AudioKit {
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this.noiseBuf = buf;
+
+      // Пустой буфер в первом касании разблокирует звук в Safari и Telegram iOS.
+      try {
+        const silent = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {}
     }
-    // Safari и Telegram iOS создают контекст сразу в suspended: без resume
-    // первый звук (сирена, кряканье) уходит в тишину.
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    // Safari и Telegram iOS создают контекст в suspended, а после звонка или
+    // сворачивания он может стать interrupted. Будим контекст в обоих случаях.
+    if (this.ctx.state !== 'running') {
+      try {
+        const p = this.ctx.resume();
+        if (p && p.catch) p.catch(() => {});
+      } catch {}
+    }
   }
 
   setMuted(muted) {
@@ -63,7 +106,12 @@ export class AudioKit {
   get ready() {
     if (!this.ctx || this.muted) return false;
     // Контекст мог уснуть после сворачивания Telegram — будим его перед звуком.
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state !== 'running') {
+      try {
+        const p = this.ctx.resume();
+        if (p && p.catch) p.catch(() => {});
+      } catch {}
+    }
     return true;
   }
 

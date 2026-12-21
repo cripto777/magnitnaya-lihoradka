@@ -38,12 +38,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=52';
-import { AudioKit } from './audio.js?v=52';
-import { PlayerController } from './player.js?v=52';
-import { River } from './river.js?v=52';
-import { Renderer } from './render.js?v=52';
-import { UI } from './ui.js?v=52';
+} from './data.js?v=53';
+import { AudioKit } from './audio.js?v=53';
+import { PlayerController } from './player.js?v=53';
+import { River } from './river.js?v=53';
+import { Renderer } from './render.js?v=53';
+import { UI } from './ui.js?v=53';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -55,7 +55,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=52';
+} from './net.js?v=53';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -683,7 +683,9 @@ export class Game {
    *  в любом месте экрана и будим звук ещё раз при возврате из фона. */
   bindAudioUnlock() {
     const unlock = () => this.audio.unlock();
-    for (const ev of ['pointerdown', 'touchstart', 'keydown']) {
+    // click и touchend нужны iPhone: в Telegram iOS pointerdown не всегда
+    // считается жестом для запуска звука.
+    for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown']) {
       document.addEventListener(ev, unlock, { passive: true });
     }
     document.addEventListener('visibilitychange', () => {
@@ -698,6 +700,21 @@ export class Game {
     this.healthAlarmOn = zero;
     if (zero) this.audio.startAlarm();
     else this.audio.stopAlarm();
+  }
+
+  /** Перегрев на Мальдивах: звук идёт, пока жара на пике. Ныряние и
+   *  «Окунуться» сбрасывают жару и выключают сигнал. */
+  syncHeatAlarm() {
+    const on =
+      this.isMaldives &&
+      this.heat.value >= 100 &&
+      this.state === 'aim' &&
+      !this.dive.active &&
+      this.airT <= 0;
+    if (on === !!this.heatAlarmOn) return;
+    this.heatAlarmOn = on;
+    if (on) this.audio.startHeatAlarm();
+    else this.audio.stopHeatAlarm();
   }
 
   // Сохранение перед сворачиванием Telegram или закрытием вкладки: последний
@@ -2703,7 +2720,6 @@ export class Game {
         h.burnT = 6;
         this.ui.updateHealth();
         this.ui.toast('Перегрев! Ныряй, чтобы остыть — здоровье тает', 2800);
-        this.audio.fail();
       }
     } else if (h.value > 72) {
       h.warnT -= dt;
@@ -8081,6 +8097,7 @@ export class Game {
     const dt = clamp(raw || 0.016, 0.001, 0.05);
     this.dt = dt;
     this.syncHealthAlarm();
+    this.syncHeatAlarm();
 
     // Логика и отрисовка ловятся по отдельности: ошибка в update раньше
     // пропускала draw, и картинка «замерзала» навсегда.
