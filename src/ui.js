@@ -16,6 +16,7 @@ import {
   MAGNETS,
   ROPES,
   WORLD,
+  vesselDef,
   priceOf,
   findDef,
   MALDIVES_HINTS,
@@ -25,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=54';
+} from './data.js?v=56';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -134,6 +135,31 @@ function yachtSkinIcon() {
     <circle cx="27" cy="16.8" r="1.8" fill="#e8552f"/>
     <circle cx="27" cy="16.8" r=".8" fill="#f7f9fc"/>
   </svg>`;
+}
+
+function shipSkinIcon() {
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M2 20h28l-4 6H6z" fill="#1a1c2d"/>
+    <path d="M4 23.4h21" stroke="#2ad9ff" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M11 19v-8h10l4 4v4z" fill="#2b2f49"/>
+    <path d="M13.6 13h6l2 2v2.2h-8z" fill="#123f52"/>
+    <path d="M16 11V4" stroke="#7c85ab" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M13 6.6h6" stroke="#7c85ab" stroke-width="1"/>
+    <path d="M12 17.4h10" stroke="#ff2bd6" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M5 13.6v3.6a2.7 2.7 0 0 0 5.4 0v-3.6" fill="none" stroke="#2ad9ff" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M5 13.6v3.6a2.7 2.7 0 0 1 2.7 2.7" fill="none" stroke="#ff2bd6" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M23 19v-5" stroke="#ff2bd6" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M26.4 19v-4" stroke="#2ad9ff" stroke-width="1.4" stroke-linecap="round"/>
+  </svg>`;
+}
+
+const SKIN_ICONS = {
+  skin_yacht: yachtSkinIcon,
+  skin_ship: shipSkinIcon,
+};
+
+function vesselSkinIcon(id) {
+  return (SKIN_ICONS[id] || yachtSkinIcon)();
 }
 
 function gearIcon(kind) {
@@ -1695,20 +1721,21 @@ export class UI {
     }).join('');
 
     if (this.el.shopSkins) {
-      const yachtOwned = game.ownedVessels.has('vessel_yacht');
       this.el.shopSkins.innerHTML = VESSEL_SKINS.map((s) => {
         const owned = game.ownedSkins.has(s.id);
         const current = game.skinId === s.id;
         const affordable = game.coins >= priceOf(s.id);
+        const vessel = vesselDef(s.vesselId);
+        const vesselOwned = game.ownedVessels.has(s.vesselId);
         return `<div class="vessel-card vessel-skin-card ${owned ? 'owned' : affordable ? 'buyable' : 'poor'} ${
           current ? 'current' : ''
         }">
-          ${yachtSkinIcon()}
+          ${vesselSkinIcon(s.id)}
           <div class="vessel-text">
             <b>${s.name}</b>
             <span class="dim">${s.tag} · только вид</span>
             <span class="vessel-desc">${s.desc}</span>
-            ${yachtOwned ? '' : '<span class="vessel-desc">Сначала купи яхту в разделе «Транспорт».</span>'}
+            ${vesselOwned ? '' : `<span class="vessel-desc">Сначала купи «${vessel ? vessel.name : 'судно'}» в разделе «Транспорт».</span>`}
           </div>
           <button class="vessel-buy" data-skin="${s.id}" type="button" ${
             current ? 'disabled' : ''

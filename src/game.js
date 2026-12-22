@@ -41,12 +41,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=54';
-import { AudioKit } from './audio.js?v=54';
-import { PlayerController } from './player.js?v=54';
-import { River } from './river.js?v=54';
-import { Renderer } from './render.js?v=54';
-import { UI } from './ui.js?v=54';
+} from './data.js?v=56';
+import { AudioKit } from './audio.js?v=56';
+import { PlayerController } from './player.js?v=56';
+import { River } from './river.js?v=56';
+import { Renderer } from './render.js?v=56';
+import { UI } from './ui.js?v=56';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -58,7 +58,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=54';
+} from './net.js?v=56';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1103,12 +1103,18 @@ export class Game {
     return this.vessel ? this.vessel.rangeBonus : 0;
   }
 
+  /** Купленный скин для указанного судна: выбранный или первый подходящий. */
+  skinForVessel(vesselId) {
+    if (!vesselId) return null;
+    const current = this.skinId ? vesselSkinDef(this.skinId) : null;
+    if (current && current.vesselId === vesselId && this.ownedSkins.has(current.id)) return current;
+    return VESSEL_SKINS.find((s) => s.vesselId === vesselId && this.ownedSkins.has(s.id)) || null;
+  }
+
   /** Косметический скин, который сейчас надет на выбранное судно (или null). */
   get vesselSkin() {
-    if (!this.skinId || !this.ownedSkins.has(this.skinId) || !this.vessel) return null;
-    const skin = vesselSkinDef(this.skinId);
-    if (!skin || skin.vesselId !== this.vessel.id) return null;
-    return skin;
+    if (!this.vessel) return null;
+    return this.skinForVessel(this.vessel.id);
   }
 
   /** Задание Фонтанов Минска: одна монета 1980 года. */
@@ -3178,13 +3184,16 @@ export class Game {
         this.health = Math.min(this.health, this.maxHealth);
         break;
       }
-      case 'vessel':
+      case 'vessel': {
         if (!vesselDef(id)) return false;
         this.ownedVessels.add(id);
         this.vesselId = id;
+        const skin = this.skinForVessel(id);
+        if (skin) this.skinId = skin.id;
         this.boat = true;
         this.aboard = true;
         break;
+      }
       case 'skin':
         if (!vesselSkinDef(id)) return false;
         this.ownedSkins.add(id);
@@ -3274,6 +3283,8 @@ export class Game {
 
     if (this.ownedVessels.has(id)) {
       this.vesselId = id;
+      const skin = this.skinForVessel(id);
+      if (skin) this.skinId = skin.id;
       this.save();
       this.ui.refreshShop();
       this.ui.refreshLoadout();
@@ -3303,6 +3314,8 @@ export class Game {
   selectVessel(id) {
     if (!this.ownedVessels.has(id)) return false;
     this.vesselId = id;
+    const skin = this.skinForVessel(id);
+    if (skin) this.skinId = skin.id;
     this.save();
     this.ui.refreshShop();
     this.ui.refreshLoadout();
@@ -3335,7 +3348,7 @@ export class Game {
     this.ui.refreshShop();
     this.ui.refreshLoadout();
     this.audio.buy();
-    this.ui.toast(`Куплен скин: ${skin.name}. Только вид — бонусы яхты прежние`, 2300);
+    this.ui.toast(`Куплен скин: ${skin.name}. Только вид — характеристики судна прежние`, 2300);
     this.haptic('success');
     return true;
   }

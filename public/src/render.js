@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=54';
+import { WORLD } from './data.js?v=56';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -6150,9 +6150,11 @@ export class Renderer {
       }
     }
 
-    // Косметический скин яхты: свой вид, бонусы судна не меняются.
+    // Косметический скин: свой вид, бонусы судна не меняются.
     if (game.vesselSkin && game.vesselSkin.id === 'skin_yacht') {
       this.drawYachtSkin(ctx, t, aboard);
+    } else if (game.vesselSkin && game.vesselSkin.id === 'skin_ship') {
+      this.drawShipSkin(ctx, t, aboard);
     } else {
       // корпус
       ctx.fillStyle = v.hull;
@@ -6509,6 +6511,299 @@ export class Renderer {
       ctx.lineTo(x, x === -15 ? -14 : -13);
     }
     ctx.stroke();
+  }
+
+  /** Скин корабля «Неоновый магнит»: тёмный корпус, неон и эмблемы-магниты. */
+  drawShipSkin(ctx, t, aboard) {
+    ctx.save();
+    const glow = (color, blur = 7) => {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = blur;
+    };
+    const noGlow = () => {
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'transparent';
+    };
+
+    // Мягкое неоновое пятно на воде под кормой.
+    const pulse = 0.16 + Math.sin(t * 2.2) * 0.05;
+    const waterGlow = ctx.createRadialGradient(4, 15, 2, 4, 15, 58);
+    waterGlow.addColorStop(0, `rgba(70, 210, 255, ${pulse})`);
+    waterGlow.addColorStop(0.45, `rgba(255, 60, 210, ${pulse * 0.55})`);
+    waterGlow.addColorStop(1, 'rgba(255, 60, 210, 0)');
+    ctx.fillStyle = waterGlow;
+    ctx.beginPath();
+    ctx.ellipse(4, 15, 58, 8, 0, 0, TAU);
+    ctx.fill();
+
+    // Тёмный корпус.
+    ctx.fillStyle = '#181a2b';
+    ctx.beginPath();
+    ctx.moveTo(-55, -13);
+    ctx.lineTo(55, -11);
+    ctx.quadraticCurveTo(53, 3, 36, 14);
+    ctx.quadraticCurveTo(8, 18, -26, 15);
+    ctx.quadraticCurveTo(-48, 11, -55, -13);
+    ctx.closePath();
+    ctx.fill();
+
+    // Тёмная нижняя часть и киль.
+    ctx.fillStyle = '#0d0e1a';
+    ctx.beginPath();
+    ctx.moveTo(-48, 5);
+    ctx.lineTo(50, 4);
+    ctx.quadraticCurveTo(48, 9, 36, 14);
+    ctx.quadraticCurveTo(8, 18, -26, 15);
+    ctx.quadraticCurveTo(-42, 12, -48, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Неоновая полоса по борту: розовая на носу, голубая к корме.
+    const strip = ctx.createLinearGradient(-54, 0, 55, 4);
+    strip.addColorStop(0, '#ff2bd6');
+    strip.addColorStop(0.42, '#ff3bd4');
+    strip.addColorStop(0.58, '#2ad9ff');
+    strip.addColorStop(1, '#27c8ff');
+    glow('#2ad9ff', 6);
+    ctx.strokeStyle = strip;
+    ctx.lineWidth = 2.3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-52, -3);
+    ctx.quadraticCurveTo(-34, 1.4, -10, 2.2);
+    ctx.quadraticCurveTo(18, 3.4, 40, 5.6);
+    ctx.stroke();
+    noGlow();
+
+    // Палуба.
+    ctx.fillStyle = '#2b2f47';
+    ctx.beginPath();
+    ctx.moveTo(-55, -13);
+    ctx.lineTo(55, -11);
+    ctx.lineTo(52, -8);
+    ctx.lineTo(-51, -9.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(140, 160, 200, 0.35)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-51, -9.5);
+    ctx.lineTo(52, -8);
+    ctx.stroke();
+
+    // Кормовые ящики с розовой подсветкой.
+    ctx.fillStyle = '#30344f';
+    roundRect(ctx, 39, -25, 10, 13, 2);
+    ctx.fill();
+    ctx.fillStyle = '#252840';
+    roundRect(ctx, 48, -21, 6, 9, 1.6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160, 175, 215, 0.3)';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(39.5, -24.5, 9, 12);
+    glow('#ff2bd6', 5);
+    ctx.strokeStyle = '#ff2bd6';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(39, -25);
+    ctx.lineTo(49, -25);
+    ctx.stroke();
+    noGlow();
+    ctx.fillStyle = '#3c4160';
+    roundRect(ctx, 41, -21, 6, 5, 1);
+    ctx.fill();
+
+    // Рубка: угловатый тёмный силуэт.
+    ctx.fillStyle = '#252940';
+    ctx.beginPath();
+    ctx.moveTo(-17, -12);
+    ctx.lineTo(-10, -31);
+    ctx.lineTo(20, -35);
+    ctx.lineTo(34, -26);
+    ctx.lineTo(40, -12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#353a58';
+    ctx.beginPath();
+    ctx.moveTo(-10, -31);
+    ctx.lineTo(20, -35);
+    ctx.lineTo(34, -26);
+    ctx.lineTo(31, -24);
+    ctx.lineTo(19, -32);
+    ctx.lineTo(-7, -28.6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Лобовое стекло.
+    const glass = ctx.createLinearGradient(0, -28, 0, -15);
+    glass.addColorStop(0, '#1a556b');
+    glass.addColorStop(1, '#0c2233');
+    ctx.fillStyle = glass;
+    ctx.beginPath();
+    ctx.moveTo(-11, -16);
+    ctx.lineTo(-6.5, -28);
+    ctx.lineTo(3, -28);
+    ctx.lineTo(1.6, -16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(120, 225, 255, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(-9, -18);
+    ctx.lineTo(-5.5, -26.5);
+    ctx.lineTo(-2, -26.5);
+    ctx.lineTo(-3, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Боковое окно.
+    ctx.fillStyle = glass;
+    ctx.beginPath();
+    ctx.moveTo(5.6, -16);
+    ctx.lineTo(7, -28);
+    ctx.lineTo(19, -29.4);
+    ctx.lineTo(29, -23.6);
+    ctx.lineTo(32, -16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(120, 225, 255, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(8.5, -18);
+    ctx.lineTo(9.4, -26.4);
+    ctx.lineTo(13, -26.8);
+    ctx.lineTo(12, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Неоновая рамка окон.
+    glow('#2ad9ff', 6);
+    ctx.strokeStyle = '#39dcff';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(1.6, -16);
+    ctx.lineTo(3, -28);
+    ctx.lineTo(19, -29.4);
+    ctx.lineTo(29, -23.6);
+    ctx.lineTo(32, -16);
+    ctx.stroke();
+    noGlow();
+
+    // Розовый неоновый кант по крыше рубки.
+    glow('#ff2bd6', 7);
+    ctx.strokeStyle = '#ff39da';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(-9, -31.2);
+    ctx.lineTo(20, -35.2);
+    ctx.stroke();
+    noGlow();
+
+    // Ходовая рубка и антенна.
+    ctx.fillStyle = '#2d314c';
+    ctx.beginPath();
+    ctx.moveTo(6, -34.6);
+    ctx.lineTo(8, -43);
+    ctx.lineTo(17, -44);
+    ctx.lineTo(20, -35.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3c4265';
+    ctx.beginPath();
+    ctx.moveTo(8, -43);
+    ctx.lineTo(17, -44);
+    ctx.lineTo(17.6, -41.8);
+    ctx.lineTo(8.8, -41);
+    ctx.closePath();
+    ctx.fill();
+    glow('#2ad9ff', 6);
+    ctx.strokeStyle = '#46e2ff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(9.4, -39.8);
+    ctx.lineTo(15.6, -40.4);
+    ctx.stroke();
+    noGlow();
+    ctx.strokeStyle = '#9aa3c7';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(12.4, -44);
+    ctx.lineTo(12.4, -62);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(12.4, -55);
+    ctx.lineTo(16.4, -55);
+    ctx.moveTo(12.4, -50);
+    ctx.lineTo(9.6, -50);
+    ctx.stroke();
+    ctx.fillStyle = '#ff39da';
+    ctx.beginPath();
+    ctx.arc(12.4, -63, 1.5, 0, TAU);
+    ctx.fill();
+
+    // Эмблема-магнит на борту рубки.
+    const uPath = (cx, cy, r, top) => {
+      ctx.beginPath();
+      ctx.moveTo(cx - r, top);
+      ctx.lineTo(cx - r, cy);
+      ctx.arc(cx, cy, r, Math.PI, 0, false);
+      ctx.lineTo(cx + r, top);
+    };
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.1;
+    glow('#2ad9ff', 6);
+    ctx.strokeStyle = '#2ad9ff';
+    uPath(24.4, -23.2, 2.5, -28.4);
+    ctx.stroke();
+    glow('#ff2bd6', 6);
+    ctx.strokeStyle = '#ff2bd6';
+    ctx.beginPath();
+    ctx.moveTo(21.9, -28.4);
+    ctx.lineTo(21.9, -23.2);
+    ctx.arc(24.4, -23.2, 2.5, Math.PI, Math.PI / 2, false);
+    ctx.stroke();
+    noGlow();
+
+    // Большая эмблема-магнит на носу.
+    ctx.lineWidth = 3.2;
+    glow('#2ad9ff', 8);
+    ctx.strokeStyle = '#2ad9ff';
+    uPath(-36, -18, 4.2, -24.8);
+    ctx.stroke();
+    glow('#ff2bd6', 8);
+    ctx.strokeStyle = '#ff2bd6';
+    ctx.beginPath();
+    ctx.moveTo(-40.2, -24.8);
+    ctx.lineTo(-40.2, -18);
+    ctx.arc(-36, -18, 4.2, Math.PI, Math.PI / 2, false);
+    ctx.stroke();
+    noGlow();
+
+    // Розовые леера на носу.
+    glow('#ff2bd6', 5);
+    ctx.strokeStyle = '#ff39da';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-52, -22);
+    ctx.lineTo(-18, -23.4);
+    for (const x of [-50, -42, -34, -26, -18]) {
+      ctx.moveTo(x, x === -18 ? -23.4 : -22.4);
+      ctx.lineTo(x, x === -18 ? -13 : -12.2);
+    }
+    ctx.stroke();
+    noGlow();
+
+    // Голубая неоновая линия у кормы.
+    glow('#2ad9ff', 6);
+    ctx.strokeStyle = '#2ad9ff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(42, -6.4);
+    ctx.lineTo(52, -8.4);
+    ctx.stroke();
+    noGlow();
+
+    ctx.restore();
   }
 
   /** Мост Амстердама: два настила, перила и дверь с золотым замком. */
