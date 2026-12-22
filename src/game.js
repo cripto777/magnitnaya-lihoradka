@@ -10,6 +10,7 @@
 
 import {
   VESSELS,
+  VESSEL_SKINS,
   FOOD,
   GEAR_ITEMS,
   MAGNETS,
@@ -31,6 +32,7 @@ import {
   magnetDef,
   ropeDef,
   vesselDef,
+  vesselSkinDef,
   weatherDef,
   priceOf,
   dayPriceMultiplier,
@@ -39,12 +41,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=53';
-import { AudioKit } from './audio.js?v=53';
-import { PlayerController } from './player.js?v=53';
-import { River } from './river.js?v=53';
-import { Renderer } from './render.js?v=53';
-import { UI } from './ui.js?v=53';
+} from './data.js?v=54';
+import { AudioKit } from './audio.js?v=54';
+import { PlayerController } from './player.js?v=54';
+import { River } from './river.js?v=54';
+import { Renderer } from './render.js?v=54';
+import { UI } from './ui.js?v=54';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -56,7 +58,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=53';
+} from './net.js?v=54';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -102,6 +104,8 @@ export class Game {
     this.ownedGear = new Set(START.ownedGear);
     this.ownedVessels = new Set(START.ownedVessels);
     this.vesselId = START.vesselId;
+    this.ownedSkins = new Set(START.ownedSkins);
+    this.skinId = START.skinId;
     this.aboard = START.aboard;
     // Что из еды игрок уже пробовал: до первой покупки эффект скрыт.
     this.knownFood = new Set(START.knownFood);
@@ -296,6 +300,8 @@ export class Game {
           data.ownedGear = data.permanent.gear;
           data.ownedVessels = data.permanent.vessels;
           data.vesselId = data.permanent.vesselId;
+          data.ownedSkins = data.permanent.skins;
+          data.skinId = data.permanent.skinId;
           data.unlocked = data.permanent.unlocked;
           data.quests = data.permanent.quests;
           data.stats = data.permanent.stats;
@@ -357,6 +363,12 @@ export class Game {
           this.vesselId = 'vessel_boat';
         }
         if (this.ownedVessels.has(data.vesselId)) this.vesselId = data.vesselId;
+        if (Array.isArray(data.ownedSkins)) {
+          this.ownedSkins = new Set(data.ownedSkins.filter((id) => vesselSkinDef(id)));
+        }
+        if (typeof data.skinId === 'string' && this.ownedSkins.has(data.skinId)) {
+          this.skinId = data.skinId;
+        }
         this.aboard = !!data.aboard;
         if (Array.isArray(data.knownFood)) {
           this.knownFood = new Set(data.knownFood.filter((id) => foodDef(id).id === id));
@@ -523,6 +535,7 @@ export class Game {
     for (const r of ROPES) this.ownedRopes.add(r.id);
     for (const g of GEAR_ITEMS) this.ownedGear.add(g.id);
     for (const v of VESSELS) this.ownedVessels.add(v.id);
+    for (const s of VESSEL_SKINS) this.ownedSkins.add(s.id);
     if (!this.vesselId && this.ownedVessels.size) this.vesselId = [...this.ownedVessels][0];
     this.boat = this.ownedVessels.size > 0;
     this.coins = Math.max(this.coins, 999999);
@@ -787,6 +800,8 @@ export class Game {
         gear: [...this.ownedGear],
         vessels: [...this.ownedVessels],
         vesselId: this.vesselId,
+        skins: [...this.ownedSkins],
+        skinId: this.skinId,
         unlocked: [...this.unlocked],
         quests: this.quests,
         stats: this.locationStats,
@@ -1086,6 +1101,14 @@ export class Game {
 
   get vesselRangeBonus() {
     return this.vessel ? this.vessel.rangeBonus : 0;
+  }
+
+  /** Косметический скин, который сейчас надет на выбранное судно (или null). */
+  get vesselSkin() {
+    if (!this.skinId || !this.ownedSkins.has(this.skinId) || !this.vessel) return null;
+    const skin = vesselSkinDef(this.skinId);
+    if (!skin || skin.vesselId !== this.vessel.id) return null;
+    return skin;
   }
 
   /** Задание Фонтанов Минска: одна монета 1980 года. */
@@ -3162,6 +3185,11 @@ export class Game {
         this.boat = true;
         this.aboard = true;
         break;
+      case 'skin':
+        if (!vesselSkinDef(id)) return false;
+        this.ownedSkins.add(id);
+        this.skinId = id;
+        break;
       case 'food': {
         const food = foodDef(id);
         if (!food) return false;
@@ -3275,6 +3303,47 @@ export class Game {
   selectVessel(id) {
     if (!this.ownedVessels.has(id)) return false;
     this.vesselId = id;
+    this.save();
+    this.ui.refreshShop();
+    this.ui.refreshLoadout();
+    this.audio.ui();
+    return true;
+  }
+
+  /** Покупка косметического скина судна за монеты. */
+  buyVesselSkin(id) {
+    const skin = vesselSkinDef(id);
+    if (!skin) return false;
+    if (!this.ownedVessels.has(skin.vesselId)) {
+      const vessel = vesselDef(skin.vesselId);
+      this.ui.toast(`Сначала купи «${vessel ? vessel.name : 'судно'}» в разделе «Транспорт»`, 2400);
+      this.audio.fail();
+      return false;
+    }
+    if (this.ownedSkins.has(id)) return this.selectVesselSkin(id);
+
+    const price = priceOf(id);
+    if (this.coins < price) {
+      this.ui.toast(`Не хватает ${price - this.coins} монет`, 1800);
+      this.audio.fail();
+      return false;
+    }
+
+    this.coins -= price;
+    this.grantPurchase('skin', id);
+    this.ui.updateMoney(this.coins);
+    this.ui.refreshShop();
+    this.ui.refreshLoadout();
+    this.audio.buy();
+    this.ui.toast(`Куплен скин: ${skin.name}. Только вид — бонусы яхты прежние`, 2300);
+    this.haptic('success');
+    return true;
+  }
+
+  /** Надеть купленный скин судна. */
+  selectVesselSkin(id) {
+    if (!this.ownedSkins.has(id)) return false;
+    this.skinId = id;
     this.save();
     this.ui.refreshShop();
     this.ui.refreshLoadout();

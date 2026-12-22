@@ -383,6 +383,20 @@ export const VESSELS = [
 ];
 
 // ============================================================================
+//  СКИНЫ СУДОВ. Только внешний вид: бонусы и характеристики не меняются.
+//  ownedSkins и skinId хранятся в сохранении, цена — в CATALOG.
+// ============================================================================
+export const VESSEL_SKINS = [
+  {
+    id: 'skin_yacht',
+    vesselId: 'vessel_yacht',
+    name: 'Яхта',
+    tag: 'Скин для яхты',
+    desc: 'Белый корпус с синей волной, золотые перила, спасательный круг и флаг с якорем. Меняет только вид яхты: дальность и бонусы прежние.',
+  },
+];
+
+// ============================================================================
 //  НАХОДКИ. Все с тегом Metal. spawn — относительная частота в пуле локации.
 // ============================================================================
 export const FINDS = [
@@ -1268,6 +1282,9 @@ export const CATALOG = {
   vessel_yacht: { kind: 'vessel', price: 12000, currency: 'coins', permanent: true },
   vessel_ship: { kind: 'vessel', price: 20000, currency: 'coins', permanent: true },
 
+  // --- скины судов (только вид) ---
+  skin_yacht: { kind: 'skin', price: 3000, currency: 'coins', permanent: true },
+
   // --- карты (локации) ---
   fountains: { kind: 'location', price: 0, currency: 'coins', permanent: true },
   amsterdam: { kind: 'location', price: 1000, currency: 'coins', permanent: true },
@@ -1535,6 +1552,10 @@ export function vesselDef(id) {
   return VESSELS.find((v) => v.id === id) || null;
 }
 
+export function vesselSkinDef(id) {
+  return VESSEL_SKINS.find((s) => s.id === id) || null;
+}
+
 export function weatherDef(id) {
   return WEATHER.find((w) => w.id === id) || WEATHER[0];
 }
@@ -1552,6 +1573,8 @@ export const START = {
   ownedGear: [],
   ownedVessels: [],
   vesselId: null,
+  ownedSkins: [],
+  skinId: null,
   aboard: false,
   knownFood: [],
   quests: {

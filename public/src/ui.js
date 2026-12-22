@@ -8,6 +8,7 @@
 
 import {
   VESSELS,
+  VESSEL_SKINS,
   FOOD,
   GEAR_ITEMS,
   AMMO_ITEMS,
@@ -24,7 +25,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=53';
+} from './data.js?v=54';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -117,6 +118,21 @@ function vesselIcon(def) {
     <path d="M3 18h26l-4 7H7z" fill="${def.hull}"/>
     <path d="M3 18h26l-1.6 3H4.6z" fill="${def.trim}"/>
     ${sail}
+  </svg>`;
+}
+
+function yachtSkinIcon() {
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M2 19h28l-4 6H7z" fill="#173a70"/>
+    <path d="M2 18.6h28l.4 2.4H3.4z" fill="#f4f6f9"/>
+    <path d="M5 18l2.4-2h5.2L15 18z" fill="#c79a62"/>
+    <path d="M12 17.4V10a1.4 1.4 0 0 1 1.4-1.4h8.4L25 14.2v3.2z" fill="#f7f9fc"/>
+    <path d="M14.4 10.6h5.8l1.8 2.4h-7.6z" fill="#1d334d"/>
+    <path d="M21.6 10.6V4.8h6v4.4z" fill="#1c3f7a"/>
+    <path d="M24.6 5.4v2.6M23.2 6.6h2.8M23.4 8.2c.8.8 1.6.8 2.4 0" stroke="#fff" stroke-width=".7" fill="none" stroke-linecap="round"/>
+    <path d="M4 16.2h11" stroke="#d7a94a" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="27" cy="16.8" r="1.8" fill="#e8552f"/>
+    <circle cx="27" cy="16.8" r=".8" fill="#f7f9fc"/>
   </svg>`;
 }
 
@@ -834,6 +850,7 @@ export class UI {
       shopHp: document.getElementById('shop-hp'),
       shopHpFill: document.getElementById('shop-hp-fill'),
       shopVessels: document.getElementById('shop-vessels'),
+      shopSkins: document.getElementById('shop-skins'),
       shopWarehouse: document.getElementById('shop-warehouse'),
       shopWarehouseRate: document.getElementById('shop-warehouse-rate'),
       shopWarehouseTotal: document.getElementById('shop-warehouse-total'),
@@ -970,6 +987,14 @@ export class UI {
       if (this.game.ownedVessels.has(id)) this.game.selectVessel(id);
       else this.game.buyVessel(id);
     });
+
+    if (this.el.shopSkins) {
+      this.el.shopSkins.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-skin]');
+        if (!btn) return;
+        this.game.buyVesselSkin(btn.dataset.skin);
+      });
+    }
 
     if (this.el.gemPacks) {
       this.el.gemPacks.addEventListener('click', (e) => {
@@ -1595,6 +1620,7 @@ export class UI {
       food: 'Еда',
       gear: 'Снаряжение',
       vessels: 'Транспорт',
+      skins: 'Скины',
       warehouse: 'Склад',
       museum: 'Музей',
       gems: 'Алмазы',
@@ -1667,6 +1693,29 @@ export class UI {
         }>${current ? 'ВЫБРАНО' : owned ? 'ВЫБРАТЬ' : coinHTML(priceOf(v.id))}</button>
       </div>`;
     }).join('');
+
+    if (this.el.shopSkins) {
+      const yachtOwned = game.ownedVessels.has('vessel_yacht');
+      this.el.shopSkins.innerHTML = VESSEL_SKINS.map((s) => {
+        const owned = game.ownedSkins.has(s.id);
+        const current = game.skinId === s.id;
+        const affordable = game.coins >= priceOf(s.id);
+        return `<div class="vessel-card vessel-skin-card ${owned ? 'owned' : affordable ? 'buyable' : 'poor'} ${
+          current ? 'current' : ''
+        }">
+          ${yachtSkinIcon()}
+          <div class="vessel-text">
+            <b>${s.name}</b>
+            <span class="dim">${s.tag} · только вид</span>
+            <span class="vessel-desc">${s.desc}</span>
+            ${yachtOwned ? '' : '<span class="vessel-desc">Сначала купи яхту в разделе «Транспорт».</span>'}
+          </div>
+          <button class="vessel-buy" data-skin="${s.id}" type="button" ${
+            current ? 'disabled' : ''
+          }>${current ? 'ВЫБРАНО' : owned ? 'ВЫБРАТЬ' : coinHTML(priceOf(s.id))}</button>
+        </div>`;
+      }).join('');
+    }
 
     // Еда: эффект скрыт, пока игрок не купил её хотя бы раз. Вид карточки тоже
     // нейтральный — иначе цвет выдаёт вредную еду.
@@ -2099,7 +2148,7 @@ export class UI {
     this.el.boatLine.innerHTML = vessel
       ? `<span class="boat-state on">${game.aboard ? `${vessel.name} на воде` : `${vessel.name} у берега`}</span><span class="dim">+${Math.round(
           vessel.rangeBonus * 100
-        )}% к дальности</span>`
+        )}% к дальности${game.vesselSkin ? ` · скин: ${game.vesselSkin.name}` : ''}</span>`
       : bike
         ? `<span class="boat-state ${game.aboard ? 'on' : ''}">${
             game.aboard ? 'Велосипед на дамбе' : 'Велосипед у берега'

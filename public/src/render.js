@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=53';
+import { WORLD } from './data.js?v=54';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -6150,79 +6150,84 @@ export class Renderer {
       }
     }
 
-    // корпус
-    ctx.fillStyle = v.hull;
-    ctx.beginPath();
-    ctx.moveTo(-42, -10);
-    ctx.lineTo(44, -10);
-    ctx.quadraticCurveTo(34, 12, 2, 15);
-    ctx.quadraticCurveTo(-32, 12, -42, -10);
-    ctx.closePath();
-    ctx.fill();
-
-    // бортовая полоса
-    ctx.fillStyle = v.trim;
-    ctx.beginPath();
-    ctx.moveTo(-39, -8);
-    ctx.lineTo(40, -8);
-    ctx.lineTo(38, -3);
-    ctx.lineTo(-38, -3);
-    ctx.closePath();
-    ctx.fill();
-
-    // палуба
-    ctx.fillStyle = 'rgba(244, 232, 204, 0.22)';
-    ctx.fillRect(-30, -11, 62, 2.4);
-
-    if (v.tier >= 2) {
-      // рубка катера
-      ctx.fillStyle = v.tier >= 3 ? '#e8e2d2' : '#eef2f5';
-      roundRect(ctx, -12, -30, 30, 20, 5);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(40, 70, 90, 0.55)';
-      ctx.fillRect(-8, -26, 22, 8);
-    }
-
-    if (v.tier >= 3) {
-      // мачта и парус
-      ctx.strokeStyle = '#8a6a44';
-      ctx.lineWidth = 2.4;
+    // Косметический скин яхты: свой вид, бонусы судна не меняются.
+    if (game.vesselSkin && game.vesselSkin.id === 'skin_yacht') {
+      this.drawYachtSkin(ctx, t, aboard);
+    } else {
+      // корпус
+      ctx.fillStyle = v.hull;
       ctx.beginPath();
-      ctx.moveTo(2, -12);
-      ctx.lineTo(2, -74);
-      ctx.stroke();
-      ctx.fillStyle = v.sail || '#f2ead6';
-      ctx.beginPath();
-      ctx.moveTo(4, -70);
-      ctx.quadraticCurveTo(34, -46, 6, -20);
+      ctx.moveTo(-42, -10);
+      ctx.lineTo(44, -10);
+      ctx.quadraticCurveTo(34, 12, 2, 15);
+      ctx.quadraticCurveTo(-32, 12, -42, -10);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(120, 100, 70, 0.5)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
 
-    if (v.tier >= 4) {
-      ctx.strokeStyle = '#8a6a44';
-      ctx.lineWidth = 2.2;
+      // бортовая полоса
+      ctx.fillStyle = v.trim;
       ctx.beginPath();
-      ctx.moveTo(-26, -12);
-      ctx.lineTo(-26, -60);
-      ctx.moveTo(-42, -34);
-      ctx.lineTo(-12, -34);
-      ctx.stroke();
-      ctx.fillStyle = v.sail || '#e8dcc0';
-      ctx.beginPath();
-      ctx.moveTo(-24, -58);
-      ctx.quadraticCurveTo(-6, -42, -24, -26);
+      ctx.moveTo(-39, -8);
+      ctx.lineTo(40, -8);
+      ctx.lineTo(38, -3);
+      ctx.lineTo(-38, -3);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = v.trim;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-46, -12);
-      ctx.quadraticCurveTo(-60, -20, -58, -26);
-      ctx.stroke();
+
+      // палуба
+      ctx.fillStyle = 'rgba(244, 232, 204, 0.22)';
+      ctx.fillRect(-30, -11, 62, 2.4);
+
+      if (v.tier >= 2) {
+        // рубка катера
+        ctx.fillStyle = v.tier >= 3 ? '#e8e2d2' : '#eef2f5';
+        roundRect(ctx, -12, -30, 30, 20, 5);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(40, 70, 90, 0.55)';
+        ctx.fillRect(-8, -26, 22, 8);
+      }
+
+      if (v.tier >= 3) {
+        // мачта и парус
+        ctx.strokeStyle = '#8a6a44';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(2, -12);
+        ctx.lineTo(2, -74);
+        ctx.stroke();
+        ctx.fillStyle = v.sail || '#f2ead6';
+        ctx.beginPath();
+        ctx.moveTo(4, -70);
+        ctx.quadraticCurveTo(34, -46, 6, -20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120, 100, 70, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      if (v.tier >= 4) {
+        ctx.strokeStyle = '#8a6a44';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-26, -12);
+        ctx.lineTo(-26, -60);
+        ctx.moveTo(-42, -34);
+        ctx.lineTo(-12, -34);
+        ctx.stroke();
+        ctx.fillStyle = v.sail || '#e8dcc0';
+        ctx.beginPath();
+        ctx.moveTo(-24, -58);
+        ctx.quadraticCurveTo(-6, -42, -24, -26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = v.trim;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-46, -12);
+        ctx.quadraticCurveTo(-60, -20, -58, -26);
+        ctx.stroke();
+      }
     }
 
     // лебёдка на корме: покупается в магазине и видна на любом судне
@@ -6281,6 +6286,229 @@ export class Renderer {
     }
 
     ctx.restore();
+  }
+
+  /** Скин яхты: белый корпус с синей волной, золотые перила и флаг с якорем. */
+  drawYachtSkin(ctx, t, aboard) {
+    // белая надводная часть корпуса
+    ctx.fillStyle = '#f2f5f9';
+    ctx.beginPath();
+    ctx.moveTo(-48, -13);
+    ctx.lineTo(48, -11);
+    ctx.quadraticCurveTo(46, 2, 30, 13);
+    ctx.quadraticCurveTo(4, 17, -34, 12);
+    ctx.quadraticCurveTo(-46, 3, -48, -13);
+    ctx.closePath();
+    ctx.fill();
+
+    // синяя нижняя часть корпуса
+    ctx.fillStyle = '#173a70';
+    ctx.beginPath();
+    ctx.moveTo(-46, -6);
+    ctx.lineTo(47, -5);
+    ctx.quadraticCurveTo(42, 5, 30, 13);
+    ctx.quadraticCurveTo(4, 17, -34, 12);
+    ctx.quadraticCurveTo(-43, 5, -46, -6);
+    ctx.closePath();
+    ctx.fill();
+
+    // белая волна на борту
+    ctx.fillStyle = '#eaf1f8';
+    ctx.beginPath();
+    ctx.moveTo(-40, -1);
+    ctx.quadraticCurveTo(-16, 1, 2, -3);
+    ctx.quadraticCurveTo(20, -7, 42, -6);
+    ctx.lineTo(40, -2.6);
+    ctx.quadraticCurveTo(20, -3.4, 4, 0.6);
+    ctx.quadraticCurveTo(-16, 4.6, -38, 2.6);
+    ctx.closePath();
+    ctx.fill();
+
+    // золотая полоса у носа и якорь
+    ctx.fillStyle = '#d7a94a';
+    ctx.beginPath();
+    ctx.moveTo(-47, -8);
+    ctx.lineTo(-36, -8);
+    ctx.lineTo(-35, -6);
+    ctx.lineTo(-46, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#d7a94a';
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-30, -5);
+    ctx.lineTo(-30, 0.6);
+    ctx.moveTo(-32.6, -3);
+    ctx.lineTo(-27.4, -3);
+    ctx.moveTo(-32.6, 0.2);
+    ctx.quadraticCurveTo(-30, 2.8, -27.4, 0.2);
+    ctx.stroke();
+
+    // светящаяся полоса-иллюминатор
+    ctx.fillStyle = 'rgba(150, 232, 255, 0.92)';
+    roundRect(ctx, 20, -3.6, 9, 1.8, 0.9);
+    ctx.fill();
+
+    // тиковая палуба на носу
+    ctx.fillStyle = '#c79a62';
+    ctx.beginPath();
+    ctx.moveTo(-48, -13);
+    ctx.lineTo(-16, -14);
+    ctx.lineTo(-12, -11);
+    ctx.lineTo(44, -10);
+    ctx.lineTo(44, -8);
+    ctx.lineTo(-46, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(96, 62, 28, 0.35)';
+    ctx.lineWidth = 0.7;
+    for (let x = -42; x < -16; x += 6) {
+      ctx.beginPath();
+      ctx.moveTo(x, -13.2);
+      ctx.lineTo(x + 2, -8.4);
+      ctx.stroke();
+    }
+
+    // белая рубка
+    ctx.fillStyle = '#f7f9fc';
+    ctx.beginPath();
+    ctx.moveTo(-14, -12);
+    ctx.quadraticCurveTo(-12, -26, -6, -29);
+    ctx.lineTo(24, -29);
+    ctx.quadraticCurveTo(30, -27, 33, -21);
+    ctx.lineTo(36, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 140, 165, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-14, -12);
+    ctx.quadraticCurveTo(-12, -26, -6, -29);
+    ctx.stroke();
+
+    // лобовое и боковые стёкла
+    ctx.fillStyle = '#1c344e';
+    ctx.beginPath();
+    ctx.moveTo(-10, -15);
+    ctx.quadraticCurveTo(-9, -22, -5, -26);
+    ctx.lineTo(3, -26);
+    ctx.lineTo(2, -15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6, -15);
+    ctx.lineTo(7, -26);
+    ctx.lineTo(22, -26);
+    ctx.quadraticCurveTo(26, -24, 28, -20);
+    ctx.lineTo(30, -15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(150, 220, 245, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(-8, -17);
+    ctx.quadraticCurveTo(-7, -22, -4, -24.5);
+    ctx.lineTo(-1, -24.5);
+    ctx.lineTo(-2, -17);
+    ctx.closePath();
+    ctx.fill();
+
+    // верхняя палуба с тентом и золотыми перилами
+    ctx.fillStyle = '#f7f9fc';
+    roundRect(ctx, 0, -37, 24, 8, 3);
+    ctx.fill();
+    ctx.fillStyle = '#c79a62';
+    roundRect(ctx, 3, -36.5, 18, 2.4, 1.2);
+    ctx.fill();
+    ctx.strokeStyle = '#d7a94a';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(1, -42);
+    ctx.lineTo(23, -42);
+    for (const x of [2, 9, 16, 22]) {
+      ctx.moveTo(x, -42);
+      ctx.lineTo(x, -37.5);
+    }
+    ctx.stroke();
+
+    // белая арка с радаром
+    ctx.fillStyle = '#eef2f7';
+    ctx.beginPath();
+    ctx.moveTo(16, -36);
+    ctx.lineTo(23, -36);
+    ctx.lineTo(21.5, -52);
+    ctx.lineTo(17.5, -52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f7f9fc';
+    ctx.beginPath();
+    ctx.ellipse(19.5, -54, 5, 2.2, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#dfe6ef';
+    roundRect(ctx, 17, -57.5, 5, 3.6, 1.6);
+    ctx.fill();
+
+    // флаг с якорем, слегка колышется
+    ctx.strokeStyle = '#dfe6ef';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(24, -54);
+    ctx.lineTo(24, -70);
+    ctx.stroke();
+    ctx.fillStyle = '#1c3f7a';
+    const wave = Math.sin(t * 3) * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(24, -70);
+    ctx.quadraticCurveTo(32, -71 + wave, 39, -66 + wave);
+    ctx.lineTo(24, -60);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(28.5, -66.8);
+    ctx.lineTo(28.5, -62.8);
+    ctx.moveTo(26.8, -65.6);
+    ctx.lineTo(30.2, -65.6);
+    ctx.moveTo(26.6, -63.4);
+    ctx.quadraticCurveTo(28.5, -61.4, 30.4, -63.4);
+    ctx.stroke();
+
+    // спасательный круг на борту
+    ctx.fillStyle = '#f7f9fc';
+    ctx.beginPath();
+    ctx.arc(33, -17, 4.2, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#e8552f';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(33, -17, 3, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#f7f9fc';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * 0.25 + i * (Math.PI / 2);
+      ctx.beginPath();
+      ctx.arc(33, -17, 3, a - 0.28, a + 0.28);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#f7f9fc';
+    ctx.beginPath();
+    ctx.arc(33, -17, 1.5, 0, TAU);
+    ctx.fill();
+
+    // золотые леера на носу
+    ctx.strokeStyle = '#d7a94a';
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-47, -21);
+    ctx.lineTo(-15, -21);
+    for (const x of [-45, -37, -29, -21, -15]) {
+      ctx.moveTo(x, -21);
+      ctx.lineTo(x, x === -15 ? -14 : -13);
+    }
+    ctx.stroke();
   }
 
   /** Мост Амстердама: два настила, перила и дверь с золотым замком. */
