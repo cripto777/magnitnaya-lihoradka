@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=56" />
+    <link rel="stylesheet" href="styles.css?v=58" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -231,6 +231,11 @@
 
           <!-- Разделы магазина: нажатие открывает экран товаров раздела. -->
           <div class="shop-menu" id="shop-menu">
+            <button class="shop-section-btn" type="button" data-shop-cat="paid">
+              <span class="shop-section-icon">🎁</span>
+              <span class="shop-section-text"><b>Платный скарб</b><i>покупки за алмазы</i></span>
+              <span class="shop-section-arrow">›</span>
+            </button>
             <button class="shop-section-btn" type="button" data-shop-cat="magnets">
               <span class="shop-section-icon">🧲</span>
               <span class="shop-section-text"><b>Магниты</b><i>сила и радиус</i></span>
@@ -264,11 +269,6 @@
             <button class="shop-section-btn" type="button" data-shop-cat="gems">
               <span class="shop-section-icon">💎</span>
               <span class="shop-section-text"><b>Алмазы</b><i>пополнить за Telegram Stars</i></span>
-              <span class="shop-section-arrow">›</span>
-            </button>
-            <button class="shop-section-btn" type="button" data-shop-cat="paid">
-              <span class="shop-section-icon">🎁</span>
-              <span class="shop-section-text"><b>Платный скарб</b><i>покупки за алмазы</i></span>
               <span class="shop-section-arrow">›</span>
             </button>
           </div>
@@ -1109,6 +1109,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=56"></script>
+    <script type="module" src="src/main.js?v=58"></script>
   </body>
 </html>

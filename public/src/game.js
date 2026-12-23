@@ -41,12 +41,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=56';
-import { AudioKit } from './audio.js?v=56';
-import { PlayerController } from './player.js?v=56';
-import { River } from './river.js?v=56';
-import { Renderer } from './render.js?v=56';
-import { UI } from './ui.js?v=56';
+} from './data.js?v=58';
+import { AudioKit } from './audio.js?v=58';
+import { PlayerController } from './player.js?v=58';
+import { River } from './river.js?v=58';
+import { Renderer } from './render.js?v=58';
+import { UI } from './ui.js?v=58';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -58,7 +58,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=56';
+} from './net.js?v=58';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -3587,8 +3587,13 @@ export class Game {
   }
 
   openShop(fromPlay = false) {
-    const playing = fromPlay || this.state === 'aim';
-    this.shopReturn = this.state === 'menu' ? 'menu' : playing ? 'play' : 'map';
+    const prev = this.state;
+    if (prev !== 'shop') {
+      // С карты локации (игра, экран результата) возвращаем на ту же карту,
+      // а не на главную страницу. В меню снаряжения возвращаем в меню.
+      const inLocation = prev !== 'menu' && prev !== 'map';
+      this.shopReturn = prev === 'menu' ? 'menu' : inLocation || fromPlay ? 'play' : 'map';
+    }
     this.cancelAim();
     this.state = 'shop';
     this.magnet.visible = false;
@@ -3598,7 +3603,7 @@ export class Game {
   /** Магазин прямо из игры — после закрытия возвращаемся к забросу. */
   openShopFromHud() {
     if (this.state === 'shop') return;
-    if (this.state !== 'aim') {
+    if (this.state !== 'aim' && this.state !== 'result') {
       this.ui.toast('Сначала вытяни снасть', 1500);
       return;
     }
@@ -3624,6 +3629,14 @@ export class Game {
     this.aimPointer = null;
     this.sailDir = 0;
     this.walkDir = 0;
+    this.flight = null;
+    this.fx = [];
+    this.haul = [];
+    this.attachedWeight = 0;
+    this.ropeBroken = false;
+    this.tension = 0;
+    this.shake = 0;
+    this.lootDone = false;
     this.magnet.visible = true;
     this.magnet.inWater = false;
     this.magnet.x = this.scene.handX;
