@@ -41,12 +41,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=58';
-import { AudioKit } from './audio.js?v=58';
-import { PlayerController } from './player.js?v=58';
-import { River } from './river.js?v=58';
-import { Renderer } from './render.js?v=58';
-import { UI } from './ui.js?v=58';
+} from './data.js?v=59';
+import { AudioKit } from './audio.js?v=59';
+import { PlayerController } from './player.js?v=59';
+import { River } from './river.js?v=59';
+import { Renderer } from './render.js?v=59';
+import { UI } from './ui.js?v=59';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -58,7 +58,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=58';
+} from './net.js?v=59';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;

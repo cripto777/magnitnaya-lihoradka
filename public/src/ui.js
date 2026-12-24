@@ -26,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=58';
+} from './data.js?v=59';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -122,6 +122,34 @@ function vesselIcon(def) {
   </svg>`;
 }
 
+function boatSkinIcon() {
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M2 21h28l-4 6H6z" fill="#2fbf3f"/>
+    <path d="M4 24.6h22" stroke="#6cff3f" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M4 21h24l-.8 2.2H5z" fill="#1c2a1c"/>
+    <path d="M9 22.4h6M18 22.4h6" stroke="#4a4034" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M5 16l9 6M27 16l-9 6" stroke="#3a4044" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M3 15.4 5.4 13h5L8 15.6zM29 15.4 26.6 13h-5l2.4 2.6z" fill="#56e63a"/>
+    <path d="M20 20.6v2.6a2 2 0 0 0 4 0v-2.6" fill="none" stroke="#e23b2e" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M20 20.6v2.6a2 2 0 0 1 2 2" fill="none" stroke="#2a7be0" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M15 18.4l-2 2.8h1.8l-1 2.4 3.2-3.4h-1.8z" fill="#ffd21e"/>
+  </svg>`;
+}
+
+function motorboatSkinIcon() {
+  return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M2 20h28l-4 7H6z" fill="#0d2f8f"/>
+    <path d="M4 24h22" stroke="#39dcff" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M5 22.6c3-2.2 6-2.2 9 0-3 1.6-6 1.6-9 0zM19 22.6c3-2.2 6-2.2 9 0-3 1.6-6 1.6-9 0z" fill="#2a7bff"/>
+    <path d="M9 20v-7l5-1.6L17 20z" fill="#0c1c34" stroke="#39dcff" stroke-width="1"/>
+    <path d="M20 14h6l2 3v3h-8z" fill="#1c2a48"/>
+    <path d="M22 14v-5h5l2 3v2" fill="none" stroke="#39dcff" stroke-width="1.3"/>
+    <path d="M11 21.4v2.6a2 2 0 0 0 4 0v-2.6" fill="none" stroke="#e23b2e" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M11 21.4v2.6a2 2 0 0 1 2 2" fill="none" stroke="#2a7be0" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M7 18.4l-2 2.8h1.8l-1 2.4 3.2-3.4H7.2z" fill="#ffd21e"/>
+  </svg>`;
+}
+
 function yachtSkinIcon() {
   return `<svg class="card-icon" viewBox="0 0 32 32" aria-hidden="true">
     <path d="M2 19h28l-4 6H7z" fill="#173a70"/>
@@ -154,6 +182,8 @@ function shipSkinIcon() {
 }
 
 const SKIN_ICONS = {
+  skin_boat: boatSkinIcon,
+  skin_motorboat: motorboatSkinIcon,
   skin_yacht: yachtSkinIcon,
   skin_ship: shipSkinIcon,
 };

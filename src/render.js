@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=58';
+import { WORLD } from './data.js?v=59';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -6151,7 +6151,11 @@ export class Renderer {
     }
 
     // Косметический скин: свой вид, бонусы судна не меняются.
-    if (game.vesselSkin && game.vesselSkin.id === 'skin_yacht') {
+    if (game.vesselSkin && game.vesselSkin.id === 'skin_boat') {
+      this.drawRowingBoatSkin(ctx, t, aboard);
+    } else if (game.vesselSkin && game.vesselSkin.id === 'skin_motorboat') {
+      this.drawMotorboatSkin(ctx, t, aboard);
+    } else if (game.vesselSkin && game.vesselSkin.id === 'skin_yacht') {
       this.drawYachtSkin(ctx, t, aboard);
     } else if (game.vesselSkin && game.vesselSkin.id === 'skin_ship') {
       this.drawShipSkin(ctx, t, aboard);
@@ -6288,6 +6292,310 @@ export class Renderer {
     }
 
     ctx.restore();
+  }
+
+  /** Скин лодки «Вёсельная лодка»: зелёный корпус, вёсла, эмблема-магнит и молнии. */
+  drawRowingBoatSkin(ctx, t, aboard) {
+    // неоновое зелёное свечение на воде под корпусом
+    const glowPulse = 0.14 + Math.sin(t * 2) * 0.04;
+    const waterGlow = ctx.createRadialGradient(0, 12, 2, 0, 12, 46);
+    waterGlow.addColorStop(0, `rgba(90, 255, 80, ${glowPulse})`);
+    waterGlow.addColorStop(1, 'rgba(90, 255, 80, 0)');
+    ctx.fillStyle = waterGlow;
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 46, 7, 0, 0, TAU);
+    ctx.fill();
+
+    // вёсла: два весла по диагонали с ярко-зелёными лопастями
+    const oar = (dir) => {
+      ctx.save();
+      ctx.scale(dir, 1);
+      ctx.strokeStyle = '#3a4044';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(4, -14);
+      ctx.lineTo(38, 10);
+      ctx.stroke();
+      ctx.fillStyle = '#56e63a';
+      ctx.beginPath();
+      ctx.moveTo(34, 6);
+      ctx.quadraticCurveTo(46, 2, 54, 10);
+      ctx.quadraticCurveTo(50, 18, 40, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 70, 20, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#3a4044';
+      ctx.beginPath();
+      ctx.arc(4, -14, 2.4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    };
+    oar(1);
+    oar(-1);
+
+    // зелёный корпус
+    ctx.fillStyle = '#2fbf3f';
+    ctx.beginPath();
+    ctx.moveTo(-48, -13);
+    ctx.lineTo(46, -11);
+    ctx.quadraticCurveTo(44, 4, 30, 14);
+    ctx.quadraticCurveTo(2, 18, -32, 14);
+    ctx.quadraticCurveTo(-46, 7, -48, -13);
+    ctx.closePath();
+    ctx.fill();
+
+    // тёмная нижняя часть и киль
+    ctx.fillStyle = '#0f3a1c';
+    ctx.beginPath();
+    ctx.moveTo(-45, 4);
+    ctx.lineTo(42, 3);
+    ctx.quadraticCurveTo(40, 9, 30, 14);
+    ctx.quadraticCurveTo(2, 18, -32, 14);
+    ctx.quadraticCurveTo(-41, 10, -45, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // камуфляжные пятна на борту
+    ctx.fillStyle = '#1c7a2c';
+    ctx.beginPath();
+    ctx.moveTo(-38, -10);
+    ctx.quadraticCurveTo(-26, -6, -22, -9);
+    ctx.quadraticCurveTo(-28, -2, -36, -3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(10, -8);
+    ctx.quadraticCurveTo(24, -6, 34, -8);
+    ctx.quadraticCurveTo(28, -1, 14, -2);
+    ctx.closePath();
+    ctx.fill();
+
+    // неоновая окантовка борта
+    ctx.strokeStyle = '#6cff3f';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-47, -11);
+    ctx.lineTo(45, -9);
+    ctx.stroke();
+
+    // тёмный внутренний борт и банки
+    ctx.fillStyle = '#1c2a1c';
+    ctx.beginPath();
+    ctx.moveTo(-43, -13);
+    ctx.lineTo(44, -11);
+    ctx.lineTo(41, -7.5);
+    ctx.lineTo(-41, -9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#4a4034';
+    roundRect(ctx, -28, -10, 16, 3, 1.4);
+    ctx.fill();
+    roundRect(ctx, -4, -9.4, 18, 3, 1.4);
+    ctx.fill();
+
+    // эмблема-магнит и молнии на борту
+    const mx = 24;
+    const my = -2;
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#e23b2e';
+    ctx.beginPath();
+    ctx.moveTo(mx - 4.6, my - 5);
+    ctx.lineTo(mx - 4.6, my);
+    ctx.stroke();
+    ctx.strokeStyle = '#2a7be0';
+    ctx.beginPath();
+    ctx.moveTo(mx + 4.6, my - 5);
+    ctx.lineTo(mx + 4.6, my);
+    ctx.arc(mx, my, 4.6, 0, Math.PI, false);
+    ctx.stroke();
+    ctx.fillStyle = '#e8e8e8';
+    ctx.fillRect(mx - 5.6, my - 6, 2, 2.2);
+    ctx.fillRect(mx + 3.6, my - 6, 2, 2.2);
+    ctx.fillStyle = '#ffd21e';
+    ctx.beginPath();
+    ctx.moveTo(4, -4);
+    ctx.lineTo(0, 1.6);
+    ctx.lineTo(3, 1.6);
+    ctx.lineTo(1, 6);
+    ctx.lineTo(7, -1.4);
+    ctx.lineTo(4, -1.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(11, -4);
+    ctx.lineTo(7, 1.6);
+    ctx.lineTo(10, 1.6);
+    ctx.lineTo(8, 6);
+    ctx.lineTo(14, -1.4);
+    ctx.lineTo(11, -1.4);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  /** Скин катера «Неоновый катер»: синий корпус с пламенем и неоновой подсветкой. */
+  drawMotorboatSkin(ctx, t, aboard) {
+    // неоновое голубое свечение на воде
+    const glowPulse = 0.18 + Math.sin(t * 2.2) * 0.05;
+    const waterGlow = ctx.createRadialGradient(0, 14, 2, 0, 14, 52);
+    waterGlow.addColorStop(0, `rgba(40, 160, 255, ${glowPulse})`);
+    waterGlow.addColorStop(1, 'rgba(40, 160, 255, 0)');
+    ctx.fillStyle = waterGlow;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 52, 8, 0, 0, TAU);
+    ctx.fill();
+
+    // корпус
+    ctx.fillStyle = '#0d2f8f';
+    ctx.beginPath();
+    ctx.moveTo(-50, -13);
+    ctx.lineTo(48, -11);
+    ctx.quadraticCurveTo(46, 4, 32, 15);
+    ctx.quadraticCurveTo(4, 19, -30, 15);
+    ctx.quadraticCurveTo(-46, 8, -50, -13);
+    ctx.closePath();
+    ctx.fill();
+
+    // тёмная нижняя часть
+    ctx.fillStyle = '#061a44';
+    ctx.beginPath();
+    ctx.moveTo(-46, 5);
+    ctx.lineTo(44, 4);
+    ctx.quadraticCurveTo(42, 10, 32, 15);
+    ctx.quadraticCurveTo(4, 19, -30, 15);
+    ctx.quadraticCurveTo(-41, 11, -46, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // языки пламени на борту
+    ctx.fillStyle = '#2a7bff';
+    ctx.beginPath();
+    ctx.moveTo(-44, 1);
+    ctx.quadraticCurveTo(-34, -7, -24, -1);
+    ctx.quadraticCurveTo(-16, -8, -6, 0);
+    ctx.quadraticCurveTo(-14, 4, -24, 2);
+    ctx.quadraticCurveTo(-34, 6, -44, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#4fb0ff';
+    ctx.beginPath();
+    ctx.moveTo(8, 2);
+    ctx.quadraticCurveTo(18, -6, 28, 0);
+    ctx.quadraticCurveTo(38, -4, 44, 3);
+    ctx.quadraticCurveTo(32, 7, 22, 4);
+    ctx.quadraticCurveTo(14, 7, 8, 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // неоновая голубая полоса по борту
+    ctx.save();
+    ctx.shadowColor = '#2ad9ff';
+    ctx.shadowBlur = 6;
+    ctx.strokeStyle = '#39dcff';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-48, -8);
+    ctx.quadraticCurveTo(-26, -9, 0, -8.4);
+    ctx.quadraticCurveTo(24, -7.6, 45, -8);
+    ctx.stroke();
+    ctx.restore();
+
+    // палуба
+    ctx.fillStyle = '#16264a';
+    ctx.beginPath();
+    ctx.moveTo(-48, -13);
+    ctx.lineTo(48, -11);
+    ctx.lineTo(45, -8);
+    ctx.lineTo(-46, -10);
+    ctx.closePath();
+    ctx.fill();
+
+    // лобовое стекло
+    ctx.fillStyle = '#0c1c34';
+    ctx.beginPath();
+    ctx.moveTo(-22, -13);
+    ctx.lineTo(-14, -27);
+    ctx.lineTo(12, -29);
+    ctx.lineTo(20, -13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#39dcff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(130, 210, 255, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(-18, -15);
+    ctx.lineTo(-12, -25.6);
+    ctx.lineTo(-4, -26);
+    ctx.lineTo(-6, -15);
+    ctx.closePath();
+    ctx.fill();
+
+    // сиденья
+    ctx.fillStyle = '#1c2a48';
+    roundRect(ctx, -6, -25, 9, 11, 2);
+    ctx.fill();
+    roundRect(ctx, 6, -25, 9, 11, 2);
+    ctx.fill();
+
+    // дуга-каркас на корме
+    ctx.strokeStyle = '#1f4fa8';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(10, -14);
+    ctx.lineTo(16, -34);
+    ctx.lineTo(34, -34);
+    ctx.lineTo(36, -14);
+    ctx.stroke();
+    ctx.strokeStyle = '#39dcff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(16.4, -33);
+    ctx.lineTo(33.6, -33);
+    ctx.stroke();
+
+    // эмблема-магнит и молнии на борту
+    const mx = 28;
+    const my = -1;
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#e23b2e';
+    ctx.beginPath();
+    ctx.moveTo(mx - 4.8, my - 5);
+    ctx.lineTo(mx - 4.8, my);
+    ctx.stroke();
+    ctx.strokeStyle = '#2a7be0';
+    ctx.beginPath();
+    ctx.moveTo(mx + 4.8, my - 5);
+    ctx.lineTo(mx + 4.8, my);
+    ctx.arc(mx, my, 4.8, 0, Math.PI, false);
+    ctx.stroke();
+    ctx.fillStyle = '#e8e8e8';
+    ctx.fillRect(mx - 5.8, my - 6.2, 2, 2.2);
+    ctx.fillRect(mx + 3.8, my - 6.2, 2, 2.2);
+    ctx.fillStyle = '#ffd21e';
+    ctx.beginPath();
+    ctx.moveTo(4, -6);
+    ctx.lineTo(-1, 0);
+    ctx.lineTo(2.4, 0);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(7, -2.4);
+    ctx.lineTo(3.6, -2.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(11, -6);
+    ctx.lineTo(6, 0);
+    ctx.lineTo(9.4, 0);
+    ctx.lineTo(7, 5);
+    ctx.lineTo(14, -2.4);
+    ctx.lineTo(10.6, -2.4);
+    ctx.closePath();
+    ctx.fill();
   }
 
   /** Скин яхты: белый корпус с синей волной, золотые перила и флаг с якорем. */

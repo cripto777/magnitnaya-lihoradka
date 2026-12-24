@@ -388,6 +388,20 @@ export const VESSELS = [
 // ============================================================================
 export const VESSEL_SKINS = [
   {
+    id: 'skin_boat',
+    vesselId: 'vessel_boat',
+    name: 'Вёсельная лодка',
+    tag: 'Скин для лодки',
+    desc: 'Зелёный корпус с неоновой окантовкой, вёсла, эмблема-магнит и молнии. Меняет только вид лодки: дальность и бонусы прежние.',
+  },
+  {
+    id: 'skin_motorboat',
+    vesselId: 'vessel_motorboat',
+    name: 'Неоновый катер',
+    tag: 'Скин для катера',
+    desc: 'Синий корпус с языками пламени, неоновой подсветкой, лобовым стеклом и эмблемой-магнитом. Меняет только вид катера: дальность и бонусы прежние.',
+  },
+  {
     id: 'skin_yacht',
     vesselId: 'vessel_yacht',
     name: 'Яхта',
@@ -1290,6 +1304,8 @@ export const CATALOG = {
   vessel_ship: { kind: 'vessel', price: 20000, currency: 'coins', permanent: true },
 
   // --- скины судов (только вид) ---
+  skin_boat: { kind: 'skin', price: 1000, currency: 'coins', permanent: true },
+  skin_motorboat: { kind: 'skin', price: 2000, currency: 'coins', permanent: true },
   skin_yacht: { kind: 'skin', price: 3000, currency: 'coins', permanent: true },
   skin_ship: { kind: 'skin', price: 5000, currency: 'coins', permanent: true },
 
