@@ -26,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=61';
+} from './data.js?v=62';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -854,6 +854,11 @@ export class UI {
       mirRooms: document.getElementById('mir-rooms'),
       mirGoals: document.getElementById('mir-goals'),
       mirHint: document.getElementById('mir-hint'),
+      mirLock: document.getElementById('mir-lock'),
+      mirLockTrack: document.getElementById('mir-lock-track'),
+      mirLockZone: document.getElementById('mir-lock-zone'),
+      mirLockMarker: document.getElementById('mir-lock-marker'),
+      mirLockDots: document.getElementById('mir-lock-dots'),
       mirTugBtn: document.getElementById('btn-mir-tug'),
       mirExitBtn: document.getElementById('btn-mir-exit'),
       mirInscription: document.getElementById('mir-inscription'),
@@ -1190,6 +1195,14 @@ export class UI {
     }
     if (this.el.mirTugBtn) {
       this.el.mirTugBtn.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.mirTug();
+      });
+    }
+    if (this.el.mirLockTrack) {
+      // Тап по шкале — тот же рывок, что и кнопка.
+      this.el.mirLockTrack.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
         this.game.audio.unlock();
         this.game.mirTug();
       });
@@ -3248,6 +3261,34 @@ export class UI {
         this.el.mirTugBtn.disabled = !lockOn;
       }
     }
+    if (this.el.mirLock && cache.lockBar !== lockOn) {
+      cache.lockBar = lockOn;
+      this.el.mirLock.classList.toggle('hidden', !lockOn);
+    }
+    if (lockOn && this.el.mirLockTrack) {
+      const l = m.lock;
+      const zl = Math.max(0, Math.min(1, l.zone - l.width / 2));
+      const zw = Math.min(1 - zl, l.width);
+      const state = l.failT > 0 ? 'f' : l.flashT > 0 ? 'h' : 'n';
+      const zKey = `${zl.toFixed(3)}|${zw.toFixed(3)}|${state}`;
+      if (cache.lockZone !== zKey) {
+        cache.lockZone = zKey;
+        this.el.mirLockZone.style.left = `${(zl * 100).toFixed(2)}%`;
+        this.el.mirLockZone.style.width = `${(zw * 100).toFixed(2)}%`;
+        this.el.mirLockZone.classList.toggle('bad', state === 'f');
+        this.el.mirLockZone.classList.toggle('hit', state === 'h');
+      }
+      const pk = Math.max(0, Math.min(1, l.pos)).toFixed(3);
+      if (cache.lockPos !== pk) {
+        cache.lockPos = pk;
+        this.el.mirLockMarker.style.left = `${(Number(pk) * 100).toFixed(2)}%`;
+      }
+      const dKey = String(l.hits);
+      if (cache.lockDots !== dKey) {
+        cache.lockDots = dKey;
+        [...this.el.mirLockDots.children].forEach((d, i) => d.classList.toggle('on', i < l.hits));
+      }
+    }
     if (this.el.mirExitBtn) {
       const exitBtn = roundOn && m.room === 0 && game.state === 'aim' && !m.inscription;
       if (cache.exitBtn !== exitBtn) {
@@ -3285,7 +3326,7 @@ export class UI {
     }
     let hint = '';
     if (lockOn) {
-      hint = `Жми «РВАНУТЬ», когда бегунок в зелёной зоне. Рывков: ${m.lock.hits}/3`;
+      hint = `Жми «РВАНУТЬ» или тапни по шкале, когда бегунок в зелёной зоне. Рывков: ${m.lock.hits}/3`;
     } else if (m.room === 0) {
       hint = m.radziwill
         ? 'Ларец Радзивилла у тебя. Выходи из замка, пока не вышло время!'

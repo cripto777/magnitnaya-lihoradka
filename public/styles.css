@@ -3475,6 +3475,48 @@ h2 {
 .mir-actions { display: flex; gap: 6px; }
 .mir-actions .primary-btn { flex: 1; padding: 9px 10px; font-size: 13px; }
 .mir-actions .primary-btn.hidden { display: none; }
+.mir-lock { display: flex; flex-direction: column; gap: 6px; }
+.mir-lock.hidden { display: none; }
+.mir-lock-track {
+  position: relative;
+  height: 36px;
+  border-radius: 18px;
+  background: rgba(30, 46, 60, 0.95);
+  border: 1px solid rgba(220, 190, 130, 0.35);
+  overflow: hidden;
+  touch-action: none;
+  cursor: pointer;
+}
+.mir-lock-zone {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 12px;
+  background: rgba(110, 220, 140, 0.8);
+  pointer-events: none;
+}
+.mir-lock-zone.hit { background: rgba(255, 240, 170, 0.95); }
+.mir-lock-zone.bad { background: rgba(255, 110, 90, 0.8); }
+.mir-lock-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 7px;
+  margin-left: -3.5px;
+  border-radius: 3.5px;
+  background: #ffe2a8;
+  box-shadow: 0 0 8px rgba(255, 226, 168, 0.8);
+  pointer-events: none;
+}
+.mir-lock-dots { display: flex; justify-content: center; gap: 8px; }
+.mir-lock-dots i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(255, 226, 168, 0.65);
+}
+.mir-lock-dots i.on { background: #ffd257; }
 .mir-tug { animation: mirPulse 0.7s ease-in-out infinite alternate; }
 @keyframes mirPulse {
   from { transform: scale(1); }

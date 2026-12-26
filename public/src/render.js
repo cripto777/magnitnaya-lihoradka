@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=61';
+import { WORLD } from './data.js?v=62';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -250,9 +250,6 @@ export class Renderer {
     this.drawAim(ctx, game, scene);
     this.drawWeather(ctx, game, scene, t, theme);
     if (game.location.id === 'maldives') this.drawMaldivesHeat(ctx, game, scene, t);
-    if (game.location.id === 'mir' && game.mir && game.mir.lock.running) {
-      this.drawMirLock(ctx, game, scene, t);
-    }
 
     ctx.restore();
 
@@ -5163,71 +5160,6 @@ export class Renderer {
     ctx.fillStyle = '#7a6238';
     roundRect(ctx, cx - 26, bottom + 16, 52, 8, 4);
     ctx.fill();
-  }
-
-  drawMirLock(ctx, game, scene, t) {
-    const m = game.mir;
-    if (!m || !m.lock || !m.lock.running) return;
-    const l = m.lock;
-    const vw = this.viewW;
-    const pad = Math.max(24, vw * 0.07);
-    const x0 = this.camX + pad;
-    const w = Math.min(vw - pad * 2, 560);
-    const cx = x0 + w / 2;
-    // Шкала ниже панели замка, прямо над водой: на телефоне её не закрывает HUD.
-    const y = scene.waterY + 66;
-    ctx.save();
-    ctx.fillStyle = 'rgba(8, 16, 24, 0.88)';
-    roundRect(ctx, x0, y - 58, w, 150, 18);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(220, 190, 130, 0.5)';
-    ctx.lineWidth = 2;
-    roundRect(ctx, x0, y - 58, w, 150, 18);
-    ctx.stroke();
-    ctx.fillStyle = '#ffe2a8';
-    ctx.font = '700 18px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('ЗАМОК НА ВОРОТАХ', cx, y - 28);
-    ctx.fillStyle = '#b9c6d0';
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('Жми «РВАНУТЬ» или тапни, когда бегунок в зелёной зоне', cx, y - 6);
-    // Шкала.
-    const bx = x0 + 22;
-    const bw = w - 44;
-    const by = y + 12;
-    const bh2 = 26;
-    ctx.fillStyle = 'rgba(30, 46, 60, 0.95)';
-    roundRect(ctx, bx, by, bw, bh2, 13);
-    ctx.fill();
-    const z0 = bx + (l.zone - l.width / 2) * bw;
-    const z1 = bx + (l.zone + l.width / 2) * bw;
-    ctx.fillStyle = l.failT > 0 ? 'rgba(255, 110, 90, 0.75)' : l.flashT > 0 ? 'rgba(255, 240, 170, 0.9)' : 'rgba(110, 220, 140, 0.8)';
-    roundRect(ctx, z0, by + 2, Math.max(8, z1 - z0), bh2 - 4, 9);
-    ctx.fill();
-    const px = bx + clamp(l.pos, 0, 1) * bw;
-    ctx.fillStyle = '#ffe2a8';
-    roundRect(ctx, px - 3.5, by - 8, 7, bh2 + 16, 3.5);
-    ctx.fill();
-    ctx.fillStyle = '#fff8e8';
-    ctx.beginPath();
-    ctx.moveTo(px - 7, by - 12);
-    ctx.lineTo(px + 7, by - 12);
-    ctx.lineTo(px, by - 2);
-    ctx.closePath();
-    ctx.fill();
-    // Рывки: три огонька.
-    for (let i = 0; i < 3; i++) {
-      const px2 = cx - 28 + i * 28;
-      const py2 = y + 68;
-      ctx.beginPath();
-      ctx.arc(px2, py2, 9, 0, TAU);
-      ctx.fillStyle = i < l.hits ? '#ffd257' : 'rgba(255,255,255,0.14)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 226, 168, 0.65)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   drawZanzibar(ctx, game, scene, t, theme) {
