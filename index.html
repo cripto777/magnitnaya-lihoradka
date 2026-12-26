@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=63" />
+    <link rel="stylesheet" href="styles.css?v=64" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -115,6 +115,16 @@
           <span class="tile-label">Замок</span>
           <b id="mir-time">3:00</b>
           <span class="mir-room" id="mir-room-name">Оружейная</span>
+          <button
+            type="button"
+            id="btn-mir-collapse"
+            class="mir-collapse"
+            aria-label="Свернуть панель"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
         </div>
         <div class="mir-rooms" id="mir-rooms">
           <button type="button" class="mir-room-btn" data-mir-room="0">Ворота</button>
@@ -143,6 +153,19 @@
           <button id="btn-mir-exit" class="primary-btn mir-exit hidden" type="button">ВЫЙТИ ИЗ ЗАМКА</button>
         </div>
       </div>
+
+      <!-- Мирский замок: свёрнутая панель — кружок с таймером. Убрать его нельзя. -->
+      <button
+        type="button"
+        id="mir-bubble"
+        class="mir-bubble hidden"
+        aria-label="Открыть панель замка"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M4 20V9h3V6h3v3h4V6h3v3h3v11h-7v-4h-2v4z" fill="currentColor" />
+        </svg>
+        <b id="mir-bubble-time">3:00</b>
+      </button>
 
       <!-- ============ Мирский замок: надпись после Ларца Радзивилла ============ -->
       <div
@@ -1161,6 +1184,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=63"></script>
+    <script type="module" src="src/main.js?v=64"></script>
   </body>
 </html>

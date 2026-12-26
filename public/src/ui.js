@@ -26,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=63';
+} from './data.js?v=64';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -849,6 +849,9 @@ export class UI {
       zbEvent: document.getElementById('zb-event'),
 
       mirPanel: document.getElementById('mir-panel'),
+      mirCollapse: document.getElementById('btn-mir-collapse'),
+      mirBubble: document.getElementById('mir-bubble'),
+      mirBubbleTime: document.getElementById('mir-bubble-time'),
       mirTime: document.getElementById('mir-time'),
       mirRoomName: document.getElementById('mir-room-name'),
       mirRooms: document.getElementById('mir-rooms'),
@@ -1191,6 +1194,22 @@ export class UI {
         this.game.audio.unlock();
         this.game.audio.ui();
         this.game.mirGoRoom(Number(btn.dataset.mirRoom));
+      });
+    }
+    if (this.el.mirCollapse) {
+      this.el.mirCollapse.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.mirCollapsed = true;
+        this.updateMir();
+      });
+    }
+    if (this.el.mirBubble) {
+      this.el.mirBubble.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.mirCollapsed = false;
+        this.updateMir();
       });
     }
     if (this.el.mirTugBtn) {
@@ -3219,11 +3238,29 @@ export class UI {
     ];
     const lockOn = !!(game.isMir && m && m.lock.running && game.state === 'mirLock');
     const roundOn = !!(game.isMir && m && m.active && playingStates.includes(game.state));
+    if (lockOn) this.mirCollapsed = false;
+    const collapsed = !!this.mirCollapsed && !lockOn;
     const show = lockOn || roundOn;
     if (cache.show !== show) {
       cache.show = show;
-      panel.classList.toggle('hidden', !show);
       panel.classList.toggle('lock', lockOn);
+      if (!show) this.mirCollapsed = false;
+    }
+    const panelHidden = !show || collapsed;
+    if (cache.panelHidden !== panelHidden) {
+      cache.panelHidden = panelHidden;
+      panel.classList.toggle('hidden', panelHidden);
+    }
+    if (this.el.mirCollapse && cache.panelAria !== collapsed) {
+      cache.panelAria = collapsed;
+      this.el.mirCollapse.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+    if (this.el.mirBubble) {
+      const bubble = show && collapsed;
+      if (cache.bubble !== bubble) {
+        cache.bubble = bubble;
+        this.el.mirBubble.classList.toggle('hidden', !bubble);
+      }
     }
     const insc = !!(game.isMir && m && m.inscription);
     if (this.el.mirInscription && cache.insc !== insc) {
@@ -3244,6 +3281,7 @@ export class UI {
     if (cache.time !== timeText) {
       cache.time = timeText;
       if (this.el.mirTime) this.el.mirTime.textContent = timeText;
+      if (this.el.mirBubbleTime) this.el.mirBubbleTime.textContent = timeText;
     }
     const roomName = lockOn ? 'Вход' : roomNames[m.room] || '';
     if (cache.roomName !== roomName) {

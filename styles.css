@@ -3455,6 +3455,45 @@ h2 {
 .mir-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #d8cdb8; }
 .mir-head b { font-size: 18px; color: #ffe2a8; font-variant-numeric: tabular-nums; }
 .mir-head .mir-room { margin-left: auto; font-weight: 800; color: #ffe9c4; }
+.mir-collapse {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(220, 190, 130, 0.4);
+  background: rgba(30, 42, 56, 0.85);
+  color: #ffe9c4;
+}
+.mir-collapse:active { background: rgba(255, 181, 69, 0.28); }
+.mir-panel.lock .mir-collapse { display: none; }
+/* Свёрнутая панель: кружок с таймером у правого края. Убрать его нельзя. */
+.mir-bubble {
+  position: fixed;
+  z-index: 24;
+  top: calc(var(--safe-top) + 122px);
+  right: max(12px, env(safe-area-inset-right));
+  width: 58px;
+  height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(10, 18, 26, 0.9);
+  border: 1.5px solid rgba(220, 190, 130, 0.6);
+  color: #ffe2a8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 24px -12px rgba(0, 0, 0, 0.95);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.mir-bubble:active { transform: scale(0.96); }
+.mir-bubble svg { color: #d8cdb8; }
+.mir-bubble b { font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1; }
 .mir-rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
 .mir-room-btn {
   padding: 7px 3px;
@@ -3471,6 +3510,14 @@ h2 {
 .mir-panel.lock .mir-goals { display: none; }
 .mir-goals { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; color: #b9c2c8; }
 .mir-goals .done { color: #8affa8; font-weight: 700; }
+/* На широком экране панель замка стоит справа и не закрывает игрока. */
+@media (min-width: 720px) {
+  .mir-panel {
+    left: auto;
+    right: max(16px, env(safe-area-inset-right));
+    transform: none;
+  }
+}
 .mir-hint { margin: 0; font-size: 11.5px; line-height: 1.4; color: #cfd8dc; }
 .mir-actions { display: flex; gap: 6px; }
 .mir-actions .primary-btn { flex: 1; padding: 9px 10px; font-size: 13px; }
