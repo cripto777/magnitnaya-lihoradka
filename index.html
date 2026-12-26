@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=59" />
+    <link rel="stylesheet" href="styles.css?v=61" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -109,6 +109,44 @@
       </div>
       <div id="zb-event" class="zb-event zb-event-bottom hidden"></div>
 
+      <!-- ============ Мирский замок: таймер, залы и выход ============ -->
+      <div id="mir-panel" class="mir-panel hidden">
+        <div class="mir-head">
+          <span class="tile-label">Замок</span>
+          <b id="mir-time">3:00</b>
+          <span class="mir-room" id="mir-room-name">Оружейная</span>
+        </div>
+        <div class="mir-rooms" id="mir-rooms">
+          <button type="button" class="mir-room-btn" data-mir-room="0">Ворота</button>
+          <button type="button" class="mir-room-btn" data-mir-room="1">Зал 1</button>
+          <button type="button" class="mir-room-btn" data-mir-room="2">Зал 2</button>
+          <button type="button" class="mir-room-btn" data-mir-room="3">Зал 3</button>
+        </div>
+        <div class="mir-goals" id="mir-goals"></div>
+        <p class="mir-hint" id="mir-hint"></p>
+        <div class="mir-actions">
+          <button id="btn-mir-tug" class="primary-btn mir-tug hidden" type="button">РВАНУТЬ</button>
+          <button id="btn-mir-exit" class="primary-btn mir-exit hidden" type="button">ВЫЙТИ ИЗ ЗАМКА</button>
+        </div>
+      </div>
+
+      <!-- ============ Мирский замок: надпись после Ларца Радзивилла ============ -->
+      <div
+        id="mir-inscription"
+        class="mir-inscription hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ларец Радзивилла открыт"
+      >
+        <div class="mir-inscription-card">
+          <p class="overline">Ларец Радзивилла открыт</p>
+          <h3>Мирский замок</h3>
+          <p>1434 год — первое упоминание местечка Мир (великий князь Сигизмунд Кейстутович подарил двор Сеньке Гедыгольдовичу).</p>
+          <p>1891–1939 — последние частные владельцы: князья Святополк-Мирские.</p>
+          <button id="btn-mir-inscription-ok" class="primary-btn" type="button">ПРОДОЛЖИТЬ</button>
+        </div>
+      </div>
+
       <div id="reading-banner" class="reading-banner hidden">
         <div class="reading-top"><b>ЧТЕНИЕ</b><span id="reading-time">30 сек</span></div>
         <div class="reading-word">
@@ -164,7 +202,7 @@
             </div>
             <button id="btn-reset" class="reset-btn" type="button">Начать сначала</button>
             <p class="lead">
-              Восемь мест, одна снасть и очень много металла на дне. Открывай локации, выполняй
+              Десять мест, одна снасть и очень много металла на дне. Открывай локации, выполняй
               задания и докупай снаряжение.
             </p>
           </header>
@@ -1109,6 +1147,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=59"></script>
+    <script type="module" src="src/main.js?v=61"></script>
   </body>
 </html>

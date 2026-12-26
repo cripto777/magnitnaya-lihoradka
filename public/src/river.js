@@ -10,7 +10,7 @@
 //  Здесь ничего переписывать не нужно: размер и вид берутся из def.
 // ============================================================================
 
-import { FINDS, findDef, locationDef } from './data.js?v=59';
+import { FINDS, findDef, locationDef } from './data.js?v=61';
 
 const M = window.Matter;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -166,7 +166,8 @@ export class River {
     if (
       this.location.id === 'mill' ||
       this.location.id === 'tsnyansk' ||
-      this.location.id === 'fountains'
+      this.location.id === 'fountains' ||
+      this.location.id === 'mir'
     ) {
       this.snags = [];
       return;
@@ -185,7 +186,12 @@ export class River {
   makeCrayfish() {
     const s = this.scene;
     this.crayfish = [];
-    const count = this.location.id === 'swamps' ? 6 : this.location.id === 'fountains' ? 0 : 3;
+    const count =
+      this.location.id === 'swamps'
+        ? 6
+        : this.location.id === 'fountains' || this.location.id === 'mir'
+          ? 0
+          : 3;
     for (let i = 0; i < count; i++) {
       const frac = 0.2 + i * 0.28 + (Math.random() - 0.5) * 0.05;
       this.crayfish.push({

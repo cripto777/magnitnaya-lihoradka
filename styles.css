@@ -3432,6 +3432,81 @@ h2 {
 .zanzibar-summary span { font-size: 11px; color: #9fc4cc; }
 .zanzibar-summary b { font-size: 14px; color: #fff2d0; }
 
+/* --- Мирский замок: панель замка, залов и выхода --- */
+.mir-panel {
+  position: fixed;
+  z-index: 24;
+  top: calc(var(--safe-top) + 122px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(10, 18, 26, 0.88);
+  border: 1px solid rgba(220, 190, 130, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 30px -18px rgba(0, 0, 0, 0.95);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.mir-panel.hidden { display: none; }
+.mir-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #d8cdb8; }
+.mir-head b { font-size: 18px; color: #ffe2a8; font-variant-numeric: tabular-nums; }
+.mir-head .mir-room { margin-left: auto; font-weight: 800; color: #ffe9c4; }
+.mir-rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.mir-room-btn {
+  padding: 7px 3px;
+  border-radius: 9px;
+  border: 1px solid rgba(220, 190, 130, 0.4);
+  background: rgba(30, 42, 56, 0.85);
+  color: #f0e6d2;
+  font: 700 11px/1.1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.mir-room-btn.active { background: rgba(255, 181, 69, 0.28); border-color: #ffb545; color: #fff3d6; }
+.mir-room-btn:disabled { opacity: 0.45; cursor: default; }
+.mir-panel.lock .mir-rooms,
+.mir-panel.lock .mir-goals { display: none; }
+.mir-goals { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; color: #b9c2c8; }
+.mir-goals .done { color: #8affa8; font-weight: 700; }
+.mir-hint { margin: 0; font-size: 11.5px; line-height: 1.4; color: #cfd8dc; }
+.mir-actions { display: flex; gap: 6px; }
+.mir-actions .primary-btn { flex: 1; padding: 9px 10px; font-size: 13px; }
+.mir-actions .primary-btn.hidden { display: none; }
+.mir-tug { animation: mirPulse 0.7s ease-in-out infinite alternate; }
+@keyframes mirPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.035); }
+}
+.mir-inscription {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(4, 10, 16, 0.74);
+}
+.mir-inscription.hidden { display: none; }
+.mir-inscription-card {
+  max-width: 420px;
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #1b2a38, #0d1822);
+  border: 1px solid rgba(255, 205, 130, 0.55);
+  color: #eaf2f6;
+  box-shadow: 0 24px 60px -20px #000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mir-inscription-card .overline { margin: 0; }
+.mir-inscription-card h3 { margin: 0; font-size: 20px; color: #ffe2a8; }
+.mir-inscription-card p { margin: 0; font-size: 13px; line-height: 1.5; color: #d7e2e8; }
+
 /* ================= Склад находок ================= */
 .warehouse-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; max-height: 30vh; overflow-y: auto; }
 .warehouse-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: rgba(8, 20, 27, 0.7); border: 1px solid rgba(90, 140, 165, 0.25); }

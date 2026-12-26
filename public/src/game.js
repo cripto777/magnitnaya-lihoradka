@@ -41,12 +41,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=59';
-import { AudioKit } from './audio.js?v=59';
-import { PlayerController } from './player.js?v=59';
-import { River } from './river.js?v=59';
-import { Renderer } from './render.js?v=59';
-import { UI } from './ui.js?v=59';
+} from './data.js?v=61';
+import { AudioKit } from './audio.js?v=61';
+import { PlayerController } from './player.js?v=61';
+import { River } from './river.js?v=61';
+import { Renderer } from './render.js?v=61';
+import { UI } from './ui.js?v=61';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -58,7 +58,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=59';
+} from './net.js?v=61';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -243,6 +243,8 @@ export class Game {
     this.pirateQuiz = null;
     // Пляж Занзибара: раунд на 5 минут, прилив, крабы, пираты и «Лихорадка».
     this.zanzibar = this.makeZanzibarState();
+    // Мирский замок: замок на воротах, три зала и таймер 3 минуты.
+    this.mir = this.makeMirState();
     // Погружение с яхты/корабля: маска, пинпойнтер и мелкие грузы.
     this.dive = {
       active: false,
@@ -420,6 +422,8 @@ export class Game {
     this.ownedRopes.add(START.ropeId);
     // Занзибар бесплатный на время проверки: открываем и в старых сохранениях.
     if (priceOf('zanzibar') <= 0) this.unlocked.add('zanzibar');
+    // Мирский замок тоже бесплатный на время проверки.
+    if (priceOf('mir') <= 0) this.unlocked.add('mir');
     if (!this.vesselId || !this.ownedVessels.has(this.vesselId)) {
       this.vesselId = this.ownedVessels.size ? [...this.ownedVessels][0] : null;
     }
@@ -1209,7 +1213,8 @@ export class Game {
       this.location.id !== 'swamps' &&
       this.location.id !== 'maldives' &&
       this.location.id !== 'fountains' &&
-      this.location.id !== 'zanzibar'
+      this.location.id !== 'zanzibar' &&
+      this.location.id !== 'mir'
     );
   }
 
@@ -1385,6 +1390,571 @@ export class Game {
     const z = this.zanzibar;
     if (z && z.baseWaterY != null && this.scene) this.scene.waterY = z.baseWaterY;
     this.zanzibar = this.makeZanzibarState(this.scene ? this.scene.waterY : null);
+  }
+
+  // =========================================================================
+  //  Мирский замок: замок на воротах, три зала, таймер 3 минуты и выкуп
+  // =========================================================================
+
+  get isMir() {
+    return this.location.id === 'mir';
+  }
+
+  makeMirState() {
+    return {
+      lockDone: false,
+      active: false,
+      timeLeft: 180,
+      room: 0, // 0 — ворота и выход, 1 — Оружейная, 2 — Зеркальный зал, 3 — Спальня
+      lock: {
+        hits: 0,
+        pos: 0,
+        dir: 1,
+        zone: 0.6,
+        width: 0.24,
+        speed: 1.15,
+        running: false,
+        flashT: 0,
+        failT: 0,
+      },
+      spur: false,
+      mirrorFound: false,
+      lady: false,
+      ladyCatches: 0,
+      ladyTimer: 9,
+      fall: null,
+      radziwill: false,
+      inscription: false,
+      armorFrac: 0.3,
+      mirrorFrac: 0.3,
+      mirrorT: 0,
+      casts: 0,
+      lootIds: [],
+    };
+  }
+
+  /** Сбросить заход в замок при уходе с уровня или перезаходе. */
+  stopMirRound() {
+    this.mir = this.makeMirState();
+  }
+
+  /** Где в стене ворота замка (для искр и подсказок). */
+  mirGateX() {
+    const w = this.scene ? this.scene.worldW : 1200;
+    return w * 0.2;
+  }
+
+  /** Где в Спальне окно Чёрной дамы. */
+  mirWindowX() {
+    const s = this.scene || { shoreX: 140, waterW: 1000 };
+    return s.shoreX + s.waterW * 0.4;
+  }
+
+  /** Зеркала Зеркального зала: левое, зеркало с кладом и правое. */
+  mirMirrorRects() {
+    const m = this.mir;
+    const s = this.scene || { waterY: 410, shoreX: 140, waterW: 1000 };
+    const w = 76;
+    const h = 122;
+    const fracs = [0.14, (m && m.mirrorFrac) || 0.3, 0.48];
+    return fracs.map((frac, i) => {
+      const cx = s.shoreX + s.waterW * frac;
+      return { x: cx - w / 2, y: s.waterY - h + 2, w, h, cx, good: i === 1 };
+    });
+  }
+
+  /** Начать снятие замка: мини-игра с бегунком. */
+  startMirLock() {
+    const m = this.mir;
+    m.room = 0;
+    m.lockDone = false;
+    m.active = false;
+    m.lock = {
+      hits: 0,
+      pos: 0,
+      dir: 1,
+      zone: 0.35 + Math.random() * 0.3,
+      width: 0.24,
+      speed: 1.15,
+      running: true,
+      flashT: 0,
+      failT: 0,
+    };
+    this.state = 'mirLock';
+    this.cancelAim();
+    this.magnet.visible = false;
+    this.magnet.x = this.scene.handX;
+    this.magnet.y = this.scene.handY;
+    this.ui.showPlay();
+    this.ui.setWeight(0, this.ropeCapacity, false);
+    this.ui.setPull('hidden');
+    this.ui.toast(
+      'На воротах кованый замок: жми «РВАНУТЬ», когда бегунок в зелёной зоне. Нужно 3 рывка',
+      4200
+    );
+  }
+
+  /** Рывок в мини-игре замка. Возвращает true, если рывок зачтён. */
+  mirTug() {
+    const m = this.mir;
+    if (!this.isMir || !m || !m.lock.running) return false;
+    const l = m.lock;
+    if (l.failT > 0 || l.flashT > 0) return false;
+    const hit = Math.abs(l.pos - l.zone) <= l.width / 2;
+    if (hit) {
+      l.hits += 1;
+      l.flashT = 0.28;
+      this.audio.clank(l.hits);
+      this.haptic('light');
+      this.addSparks(this.mirGateX(), this.scene.waterY - 70, 10, '#ffe2a8');
+      if (l.hits >= 3) {
+        this.mirUnlock();
+      } else {
+        l.zone = 0.15 + Math.random() * 0.7;
+        l.width = Math.max(0.18, l.width - 0.025);
+        l.speed += 0.12;
+        l.pos = 0;
+        l.dir = 1;
+        this.ui.toast(`Рывок ${l.hits}/3 — цепь треснула`, 1400);
+      }
+    } else {
+      l.hits = 0;
+      l.failT = 0.75;
+      l.zone = 0.15 + Math.random() * 0.7;
+      l.pos = 0;
+      l.dir = 1;
+      this.ui.toast('Мимо! Верёвка сорвалась — тяни заново', 1800);
+      this.audio.fail();
+      this.haptic('error');
+      this.addText(this.mirGateX(), this.scene.waterY - 96, 'МИМО!', '#ff9b7a', 16, 1.2);
+    }
+    return true;
+  }
+
+  /** Замок снят: ворота открыты, пошло время 3 минуты, игрок в Оружейной. */
+  mirUnlock() {
+    const m = this.mir;
+    m.lock.running = false;
+    m.lockDone = true;
+    m.active = true;
+    m.timeLeft = 180;
+    m.room = 1;
+    m.armorFrac = 0.22 + Math.random() * 0.14;
+    m.mirrorFrac = 0.3;
+    m.ladyTimer = 3 + Math.random() * 2;
+    m.lootIds = [];
+    const s = this.scene;
+    this.addSparks(this.mirGateX(), s.waterY - 84, 22, '#ffe2a8');
+    this.addText(this.mirGateX(), s.waterY - 118, 'ЗАМОК СНЯТ!', '#ffd257', 18, 2);
+    this.audio.buy();
+    this.haptic('success');
+    this.river.setLocation(this.location);
+    this.river.setSpecials(this.specialSpawns());
+    this.river.reset();
+    this.resumePlay();
+    this.ui.toast('Замок снят! Ворота открыты. У тебя 3 минуты: три зала и выход', 3800);
+  }
+
+  /** Перейти в другой зал замка (0 — ворота, 1–3 — залы). */
+  mirGoRoom(room) {
+    const m = this.mir;
+    if (!this.isMir || !m) return false;
+    if (!m.active || m.inscription) return false;
+    if (this.state !== 'aim') {
+      this.ui.toast('Сначала вытяни снасть', 1500);
+      return false;
+    }
+    if (room < 0 || room > 3 || room === m.room) return false;
+    if (room === 2 && !m.spur) {
+      this.ui.toast('Дверь в Зеркальный зал заперта: найди клад в Оружейной', 2400);
+      this.audio.fail();
+      return false;
+    }
+    if (room === 3 && !m.mirrorFound) {
+      this.ui.toast('Дверь в Спальню заперта: найди клад в Зеркальном зале', 2400);
+      this.audio.fail();
+      return false;
+    }
+    this.cancelAim();
+    m.room = room;
+    m.fall = null;
+    if (room === 3) m.ladyTimer = 3 + Math.random() * 2;
+    this.river.setLocation(this.location);
+    this.river.setSpecials(this.specialSpawns());
+    this.river.reset();
+    this.resumePlay();
+    const tips = {
+      0: m.radziwill
+        ? 'Ворота замка. Ларец Радзивилла у тебя — выходи, пока идёт время!'
+        : 'Ворота замка. «Выйти из замка» — забрать находки и завершить заход.',
+      1: m.spur
+        ? 'Оружейная: клад уже найден. Можно идти дальше.'
+        : 'Оружейная: выцепи доспех с красным гербом — в нём рыцарская шпора. Пустые доспехи — тяжёлые ловушки.',
+      2: m.mirrorFound
+        ? 'Зеркальный зал: клад уже найден. Можно идти дальше.'
+        : 'Зеркальный зал: тапни по зеркалу, в котором виден сундук. Бросок в пустое зеркало — впустую.',
+      3: m.lady
+        ? 'Спальня Чёрной дамы: ларец уже открыт. Возвращайся к воротам и выходи!'
+        : 'Спальня Чёрной дамы: лови падающие предметы тапом по ним.',
+    };
+    this.ui.toast(tips[room] || '', 3000);
+    return true;
+  }
+
+  /** Нажатие по сцене замка: замок, зеркало, падающий предмет. */
+  tapMir(x, y) {
+    if (!this.isMir || !this.mir) return false;
+    const m = this.mir;
+    if (m.lock.running) {
+      this.mirTug();
+      return true;
+    }
+    if (m.inscription || !m.active) return false;
+    if (m.room === 2 && this.state === 'aim' && !m.mirrorFound) {
+      for (const r of this.mirMirrorRects()) {
+        if (x >= r.x - 12 && x <= r.x + r.w + 12 && y >= r.y - 12 && y <= r.y + r.h + 16) {
+          if (r.good) {
+            this.mirMirrorCast();
+          } else {
+            this.ui.toast('В этом зеркале пусто — ищи зеркало с сундуком', 2000);
+            this.audio.fail();
+            this.haptic('error');
+          }
+          return true;
+        }
+      }
+    }
+    if (m.room === 3 && m.fall && !m.fall.caught) {
+      const f = m.fall;
+      if (Math.hypot(x - f.x, y - f.y) < 52) {
+        this.catchMirFall(f);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Бросок в зеркало с отражением сундука: магнит выныривает из парного зеркала. */
+  mirMirrorCast() {
+    const m = this.mir;
+    const s = this.scene;
+    if (!this.isMir || !m || !m.active || m.room !== 2 || m.mirrorFound) return false;
+    if (this.state !== 'aim') return false;
+    const chestX = s.shoreX + s.waterW * m.mirrorFrac;
+    if (!this.river.items.some((it) => it.def.id === 'item_mir_casket' && !it.taken)) {
+      this.river.addSpecial(findDef('item_mir_casket'), m.mirrorFrac);
+    }
+    this.cancelAim();
+    m.mirrorT = 1.2;
+    const startX = chestX;
+    const startY = s.waterY - 132;
+    const endX = clamp(chestX + 4, s.shoreX + 14, s.worldW - 20);
+    this.flight = {
+      from: { x: startX, y: startY },
+      to: { x: endX, y: s.waterY },
+      curve: this.buildParabola(startX, startY, endX, s.waterY, 26),
+      t: 0,
+      dur: 0.55,
+    };
+    this.state = 'flying';
+    this.sailDir = 0;
+    this.walkDir = 0;
+    this.haul = [];
+    this.attachedWeight = 0;
+    this.ropeBroken = false;
+    this.aimPointer = null;
+    this.magnet.visible = true;
+    this.magnet.inWater = false;
+    this.magnet.x = startX;
+    this.magnet.y = startY;
+    this.casts += 1;
+    this.save();
+    this.ui.updateMoney(this.coins);
+    this.ui.updateSail();
+    this.ui.updateWalk();
+    this.audio.whoosh();
+    this.haptic('light');
+    this.addText(startX, startY - 34, 'В ЗЕРКАЛО!', '#bfe6ff', 16, 1.4);
+    return true;
+  }
+
+  /** Чёрная дама роняет очередной предмет из окна. */
+  spawnMirFall() {
+    const m = this.mir;
+    const s = this.scene;
+    if (!m || !s) return;
+    const ids = ['item_silver_horseshoe', 'item_old_key', 'item_old_coin'];
+    const id = ids[Math.min(m.ladyCatches, ids.length - 1)];
+    const def = findDef(id);
+    const x = this.mirWindowX() + (Math.random() - 0.5) * 36;
+    const y0 = s.waterY - 170;
+    m.fall = {
+      id,
+      def,
+      x,
+      y: y0,
+      y0,
+      t: 0,
+      dur: 1.7 + Math.random() * 0.35,
+      caught: false,
+    };
+    this.addText(x, y0 - 44, 'ЧЁРНАЯ ДАМА БРОСАЕТ!', '#cfe8ff', 14, 1.5);
+    this.audio.plop();
+  }
+
+  /** Поймать падающий предмет Чёрной дамы. */
+  catchMirFall(f) {
+    const m = this.mir;
+    if (!m || !m.active || !f || f.caught) return false;
+    f.caught = true;
+    const def = f.def || findDef(f.id);
+    this.warehouse.set(def.id, (this.warehouse.get(def.id) || 0) + 1);
+    m.lootIds.push(def.id);
+    m.ladyCatches += 1;
+    m.fall = null;
+    m.ladyTimer = 5 + Math.random() * 2;
+    this.addSparks(f.x, f.y, 14, '#ffe2a8');
+    this.addText(f.x, f.y - 26, 'ПОЙМАНО!', '#8affa8', 16, 1.6);
+    this.audio.buy();
+    this.haptic('success');
+    if (m.ladyCatches >= 3) {
+      m.lady = true;
+      m.radziwill = true;
+      this.warehouse.set('treasure_radziwill', (this.warehouse.get('treasure_radziwill') || 0) + 1);
+      m.lootIds.push('treasure_radziwill');
+      m.inscription = true;
+      this.addText(f.x, f.y - 52, 'ЛАРЕЦ РАДЗИВИЛЛА!', '#ffd257', 18, 2.2);
+      this.ui.toast('Чёрная дама довольна: тайник открыт — Ларец Радзивилла твой!', 3400);
+      this.audio.success();
+    } else {
+      const names = ['серебряная подкова', 'старинный ключ', 'червонец'];
+      this.ui.toast(`Поймано: ${names[m.ladyCatches - 1] || def.name} (${m.ladyCatches}/3)`, 2200);
+    }
+    this.save();
+    return true;
+  }
+
+  /** Закрыть надпись о Ларце Радзивилла и вернуть время в игру. */
+  closeMirInscription() {
+    const m = this.mir;
+    if (!m || !m.inscription) return;
+    m.inscription = false;
+    if (this.ui) this.ui.updateMir();
+    this.save();
+  }
+
+  /** Игрок нажал «ВЫЙТИ ИЗ ЗАМКА» у ворот. */
+  mirExit() {
+    const m = this.mir;
+    if (!this.isMir || !m || !m.active || m.room !== 0) return false;
+    if (this.state !== 'aim' || m.inscription) return false;
+    this.endMirRound('exit');
+    return true;
+  }
+
+  /** Короткая сводка заброса в замке и сразу новый прицел, без экрана итога. */
+  mirAfterCast(haul, price, note) {
+    const m = this.mir;
+    const loot = haul || [];
+    if (m) {
+      m.casts += 1;
+      for (const it of loot) {
+        if (it.def && it.def.price > 0) m.lootIds.push(it.def.id);
+      }
+    }
+    const gain = Math.round(price);
+    let msg;
+    if (gain > 0) {
+      msg = `На склад: ${gain.toLocaleString('ru-RU')} 🪙`;
+    } else if (loot.length) {
+      msg = 'Находка без цены';
+    } else {
+      msg = 'Пусто — магнит вернулся без добычи';
+    }
+    this.ui.toast(msg, 2400);
+    if (this.scene && gain > 0) {
+      this.addText(this.scene.handX, this.scene.handY - 44, `+${gain.toLocaleString('ru-RU')}`, '#ffd257', 18, 1.8);
+    }
+    this.haul = [];
+    this.attachedWeight = 0;
+    this.resumePlay();
+    if (loot.length) {
+      this.audio.success();
+      this.haptic('success');
+    } else {
+      this.audio.fail();
+    }
+  }
+
+  /** Конец захода в замок: выход или время вышло (платный выход). */
+  endMirRound(reason = 'exit') {
+    const m = this.mir;
+    if (!m || !m.active) return;
+    m.active = false;
+    m.inscription = false;
+    m.fall = null;
+    m.lock.running = false;
+    this.cancelAim();
+    this.river.releaseItems();
+    this.haul = [];
+    this.attachedWeight = 0;
+    this.magnet.visible = false;
+    this.ropeBroken = false;
+    this.shake = 0;
+    this.tension = 0;
+    this.state = 'result';
+    this.walkDir = 0;
+
+    let paid = 0;
+    let takenName = '';
+    let takenValue = 0;
+    if (reason === 'timeout') {
+      const pay = Math.min(200, this.coins);
+      this.coins -= pay;
+      paid = pay;
+      if (pay < 200) {
+        // Монет не хватило — забираем самую дорогую находку этого захода.
+        const uniq = [...new Set(m.lootIds)].sort(
+          (a, b) => (findDef(b).price || 0) - (findDef(a).price || 0)
+        );
+        for (const id of uniq) {
+          const def = findDef(id);
+          if (def.id !== id) continue;
+          const have = this.warehouse.get(id) || 0;
+          if (have <= 0) continue;
+          if (have <= 1) this.warehouse.delete(id);
+          else this.warehouse.set(id, have - 1);
+          takenName = def.name;
+          takenValue = this.warehouseUnitPrice(def);
+          break;
+        }
+      }
+    }
+
+    const lootDefs = [];
+    for (const id of m.lootIds) {
+      const def = findDef(id);
+      if (def && def.id === id) lootDefs.push({ def });
+    }
+    const value = lootDefs.reduce((sum, it) => sum + this.warehouseUnitPrice(it.def), 0);
+    const weight = lootDefs.reduce((sum, it) => sum + it.def.weight, 0);
+
+    const summary = {
+      timeout: reason === 'timeout',
+      paid,
+      takenName,
+      takenValue,
+      timeLeft: Math.max(0, Math.round(m.timeLeft)),
+      casts: m.casts,
+      spur: m.spur,
+      mirrorFound: m.mirrorFound,
+      lady: m.lady,
+      ladyCatches: m.ladyCatches,
+      radziwill: m.radziwill,
+    };
+
+    const stat = this.locationStats.mir || { best: 0, casts: 0 };
+    stat.casts = (stat.casts || 0) + (m.casts || 0);
+    this.locationStats.mir = stat;
+
+    this.save();
+    this.mir = this.makeMirState();
+    this.ui.updateMoney(this.coins);
+    this.ui.setPull('hidden');
+    this.ui.setWeight(0, this.ropeCapacity, false);
+    this.ui.showResult({
+      success: true,
+      empty: false,
+      loot: lootDefs,
+      weight,
+      price: value,
+      reason: '',
+      magnet: this.player.magnet,
+      rope: this.player.rope,
+      lostCost: 0,
+      location: this.location,
+      coins: this.coins,
+      note: '',
+      mirRound: summary,
+    });
+    if (reason === 'timeout') {
+      this.audio.fail();
+      this.haptic('error');
+    } else {
+      this.audio.success();
+      this.haptic('success');
+    }
+  }
+
+  updateMir(dt) {
+    if (this.ui) this.ui.updateMir();
+    if (!this.isMir || !this.mir) return;
+    const m = this.mir;
+    const s = this.scene;
+
+    // Мини-игра замка: бегунок ходит по шкале.
+    if (m.lock.running) {
+      const l = m.lock;
+      l.flashT = Math.max(0, l.flashT - dt);
+      l.failT = Math.max(0, l.failT - dt);
+      if (this.state === 'mirLock' && l.failT <= 0) {
+        l.pos += l.dir * l.speed * dt;
+        if (l.pos >= 1) {
+          l.pos = 1;
+          l.dir = -1;
+        } else if (l.pos <= 0) {
+          l.pos = 0;
+          l.dir = 1;
+        }
+      }
+      return;
+    }
+    if (!m.active) return;
+    if (m.mirrorT > 0) m.mirrorT = Math.max(0, m.mirrorT - dt);
+
+    // Надпись о Ларце открыта — время в замке стоит.
+    if (m.inscription) return;
+
+    const playing =
+      this.state === 'aim' ||
+      this.state === 'flying' ||
+      this.state === 'sinking' ||
+      this.state === 'bottom' ||
+      this.state === 'retrieving' ||
+      this.state === 'straining' ||
+      this.state === 'snagged' ||
+      this.state === 'broken';
+    if (!playing) return;
+
+    m.timeLeft = Math.max(0, m.timeLeft - dt);
+    if (m.timeLeft <= 0) {
+      this.endMirRound('timeout');
+      return;
+    }
+
+    // Спальня: Чёрная дама роняет подкову, ключ и монету.
+    if (m.room === 3) {
+      if (m.fall) {
+        const f = m.fall;
+        f.t += dt;
+        const k = clamp(f.t / f.dur, 0, 1);
+        f.y = lerp(f.y0, s.waterY - 6, k);
+        if (f.t >= f.dur) {
+          m.fall = null;
+          m.ladyTimer = 4 + Math.random() * 2;
+          this.addSplash(f.x, s.waterY, 0.4);
+          if (m.ladyCatches < 3) {
+            this.ui.toast('Не успел: предмет упал в воду. Чёрная дама бросит снова', 1800);
+          }
+          this.audio.plop();
+        }
+      } else if (m.ladyCatches < 3) {
+        m.ladyTimer -= dt;
+        if (m.ladyTimer <= 0) this.spawnMirFall();
+      }
+    } else if (m.fall) {
+      m.fall = null;
+    }
   }
 
   /** Очки за удачный заброс и серия ценных находок. */
@@ -3654,6 +4224,7 @@ export class Game {
     this.waterLevelId = null;
     this.cancelAim();
     this.stopZanzibarRound();
+    this.stopMirRound();
     this.state = 'map';
     this.magnet.visible = false;
     this.ropeBroken = false;
@@ -4458,6 +5029,7 @@ export class Game {
   enterLocation() {
     if (this.waterLevelId && this.waterLevelId !== this.locationId) this.waterLevelId = null;
     this.stopZanzibarRound();
+    this.stopMirRound();
     this.rollWeather();
     this.refillTreasures(this.locationId);
     this.state = 'menu';
@@ -4670,6 +5242,13 @@ export class Game {
 
     c.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
+      if (this.isMir) {
+        const p = toWorld(e);
+        if (this.tapMir(p.x, p.y)) {
+          e.preventDefault();
+          return;
+        }
+      }
       if (this.state === 'dive' && this.dive.active) {
         const p = toWorld(e);
         if (this.tryDiveShot(p.x, p.y)) {
@@ -4806,6 +5385,17 @@ export class Game {
     if (this.isZanzibar) {
       if (!this.zanzibar || !this.zanzibar.active) this.startZanzibarRound();
       this.zanzibar.casts += 1;
+    }
+    if (this.isMir) {
+      const m = this.mir;
+      if (!m || !m.lockDone) {
+        this.startMirLock();
+        return;
+      }
+      if (m.inscription) {
+        this.ui.toast('Сначала закрой надпись о Ларце Радзивилла', 1800);
+        return;
+      }
     }
     if (this.river) this.river.luck = this.luckBoost;
     if (this.isReading) {
@@ -6479,6 +7069,19 @@ export class Game {
       }
     }
 
+    // --- Мирский замок: клады залов -----------------------------------------
+    if (this.location.id === 'mir' && this.mir) {
+      const m = this.mir;
+      if (m.room === 1 && !m.spur) {
+        // Доспех с гербом (в нём шпора) и пустые доспехи-ловушки.
+        for (const frac of [0.1, 0.5, 0.68, 0.86]) {
+          treasures.push({ id: 'item_empty_armor', frac });
+        }
+        treasures.push({ id: 'item_knight_spur', frac: clamp(m.armorFrac, 0.12, 0.4), quest: true });
+      }
+      // Кованый ларец в Зеркальном зале появляется только после броска в зеркало.
+    }
+
     // Обычные клады: пока лежат на дне, попадают в каждый заброс.
     for (const t of this.treasureStock[this.locationId] || []) {
       treasures.push({ id: t.id, frac: t.frac, uid: t.uid });
@@ -6745,6 +7348,24 @@ export class Game {
       }
     }
 
+    // --- Мирский замок ------------------------------------------------------
+    if (this.location.id === 'mir' && this.mir) {
+      const m = this.mir;
+      if (ids.includes('item_knight_spur')) {
+        m.spur = true;
+        notes.push('Клад Оружейной найден: рыцарская шпора! Дверь в Зеркальный зал открыта.');
+        this.ui.toast('Оружейная пройдена! Рыцарская шпора у тебя', 2600);
+      }
+      if (ids.includes('item_mir_casket')) {
+        m.mirrorFound = true;
+        notes.push('Клад Зеркального зала найден: кованый ларец! Дверь в Спальню открыта.');
+        this.ui.toast('Зеркальный зал пройден! Кованый ларец у тебя', 2600);
+      }
+      if (ids.includes('item_empty_armor')) {
+        notes.push('Пустой доспех — ловушка: тяжёлый и почти ничего не стоит.');
+      }
+    }
+
     // Сокровища пиратов на Мальдивах.
     if (ids.includes('treasure_pirates')) {
       this.quest.pirate = true;
@@ -6853,6 +7474,10 @@ export class Game {
     this.ui.setWeight(0, this.ropeCapacity, false);
     if (this.isZanzibar && this.zanzibar && this.zanzibar.active) {
       this.zanzibarAfterCast(this.haul, stored.value, note);
+      return;
+    }
+    if (this.isMir && this.mir && this.mir.active) {
+      this.mirAfterCast(this.haul, stored.value, note);
       return;
     }
     this.ui.showResult({
@@ -7175,6 +7800,17 @@ export class Game {
       this.haptic('error');
       return;
     }
+    // Мирский замок: заход идёт по времени — после обрыва сразу новый прицел.
+    if (this.isMir && this.mir && this.mir.active) {
+      this.ropeBroken = false;
+      this.haul = [];
+      this.attachedWeight = 0;
+      this.ui.toast('Верёвка порвалась! Улов остался на дне', 2200);
+      this.resumePlay();
+      this.audio.fail();
+      this.haptic('error');
+      return;
+    }
     this.state = 'result';
     this.magnet.visible = false;
     this.shake = 0;
@@ -7201,6 +7837,7 @@ export class Game {
     }
 
     this.updateZanzibar(dt);
+    this.updateMir(dt);
 
     switch (this.state) {
       case 'aim': {

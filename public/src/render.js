@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=59';
+import { WORLD } from './data.js?v=61';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -250,6 +250,9 @@ export class Renderer {
     this.drawAim(ctx, game, scene);
     this.drawWeather(ctx, game, scene, t, theme);
     if (game.location.id === 'maldives') this.drawMaldivesHeat(ctx, game, scene, t);
+    if (game.location.id === 'mir' && game.mir && game.mir.lock.running) {
+      this.drawMirLock(ctx, game, scene, t);
+    }
 
     ctx.restore();
 
@@ -353,6 +356,7 @@ export class Renderer {
     if (props.includes('mangroves')) this.drawMangroves(ctx, W, wl, t, theme);
     if (game.location.id === 'maldives') this.drawMaldivesBackdrop(ctx, game, scene, t, theme);
     if (game.location.id === 'swamps') this.drawSwampBackdrop(ctx, game, scene, t, theme);
+    if (game.location.id === 'mir') this.drawMirBackdrop(ctx, game, scene, t, theme);
   }
 
   /** Национальная библиотека: наклонный стеклянный куб и ромбовидные крылья. */
@@ -2812,6 +2816,7 @@ export class Renderer {
       this.drawPike(ctx, game, scene, t);
     }
     if (game.location.id === 'swamps') this.drawSwampUnderwater(ctx, game, scene, t, theme);
+    if (game.location.id === 'mir') this.drawMirUnderwater(ctx, game, scene, t);
   }
 
   /** Сом на дне мельницы: пока он здесь, маску не видно. */
@@ -3326,6 +3331,7 @@ export class Renderer {
 
     if (game.location.id === 'maldives') this.drawMaldives(ctx, game, scene, t, theme);
     if (game.location.id === 'zanzibar') this.drawZanzibar(ctx, game, scene, t, theme);
+    if (game.location.id === 'mir') this.drawMirSurface(ctx, game, scene, t, theme);
 
     if (game.hasBeaver) this.drawBurrow(ctx, game, scene, t, theme);
     if (game.swimmers && game.swimmers.length) this.drawSwimmers(ctx, game, scene, t);
@@ -4616,6 +4622,614 @@ export class Renderer {
   }
 
   /** Пляж Занзибара: пирс, крабы, пиратские лодки и взрывы. */
+  // =========================================================================
+  //  Мирский замок: стены залов, зеркала, Чёрная дама и замок на воротах
+  // =========================================================================
+
+  drawMirBackdrop(ctx, game, scene, t, theme) {
+    const m = game.mir;
+    if (!m) return;
+    const W = this.worldW;
+    const wl = scene.waterY;
+    const room = m.room;
+
+    if (room === 0) {
+      this.drawMirCastle(ctx, W, wl, m);
+      return;
+    }
+
+    // Внутренние залы: каменные стены вместо неба.
+    const palettes = {
+      1: ['#232f3a', '#141d26', '#0b1118'],
+      2: ['#243746', '#152630', '#0b161e'],
+      3: ['#221c2c', '#15111e', '#0a0812'],
+    };
+    const pal = palettes[room] || palettes[1];
+    const g = ctx.createLinearGradient(0, -40, 0, wl);
+    g.addColorStop(0, pal[0]);
+    g.addColorStop(0.6, pal[1]);
+    g.addColorStop(1, pal[2]);
+    ctx.fillStyle = g;
+    ctx.fillRect(-40, -60, W + 80, wl + 70);
+
+    // Кладка: горизонтальные швы и вертикальные стыки.
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+    ctx.lineWidth = 1.4;
+    const bh = 46;
+    let row = 0;
+    for (let y = wl - 8; y > -24; y -= bh) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+      const off = row % 2 ? 46 : 0;
+      for (let x = off; x < W; x += 92) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - bh);
+        ctx.stroke();
+      }
+      row += 1;
+    }
+
+    if (room === 1) {
+      // Оружейная: арки, стойки с доспехами и факелы.
+      for (const cx of [W * 0.3, W * 0.68]) {
+        ctx.fillStyle = 'rgba(4, 8, 12, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(cx - 70, wl);
+        ctx.lineTo(cx - 70, wl - 150);
+        ctx.quadraticCurveTo(cx, wl - 250, cx + 70, wl - 150);
+        ctx.lineTo(cx + 70, wl);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(190, 170, 130, 0.25)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = W * 0.14 + i * W * 0.18;
+        const by = wl - 30;
+        ctx.fillStyle = '#3c4650';
+        ctx.fillRect(x - 4, by - 96, 8, 96);
+        ctx.fillStyle = i % 2 ? '#5a6470' : '#4c5662';
+        ctx.beginPath();
+        ctx.moveTo(x - 22, by - 92);
+        ctx.lineTo(x + 22, by - 92);
+        ctx.lineTo(x + 16, by - 44);
+        ctx.lineTo(x, by - 34);
+        ctx.lineTo(x - 16, by - 44);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, by - 104, 10, Math.PI, 0);
+        ctx.fill();
+      }
+      for (const fx of [0.1, 0.5, 0.9]) this.drawMirTorch(ctx, W * fx, wl - 236, t);
+    } else if (room === 2) {
+      // Зеркальный зал: высокие окна и рамы-зеркала на стенах.
+      for (const fx of [0.12, 0.86]) {
+        const x = W * fx;
+        const top = wl - 300;
+        const gg = ctx.createLinearGradient(0, top, 0, wl - 70);
+        gg.addColorStop(0, 'rgba(170, 220, 255, 0.5)');
+        gg.addColorStop(1, 'rgba(90, 140, 190, 0.15)');
+        ctx.fillStyle = gg;
+        roundRect(ctx, x - 36, top, 72, 230, 30);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(10, 18, 26, 0.8)';
+        ctx.lineWidth = 6;
+        roundRect(ctx, x - 36, top, 72, 230, 30);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, top + 4);
+        ctx.lineTo(x, top + 226);
+        ctx.moveTo(x - 34, top + 80);
+        ctx.lineTo(x + 34, top + 80);
+        ctx.stroke();
+      }
+      for (const fx of [0.3, 0.62]) {
+        const x = W * fx;
+        ctx.fillStyle = '#3d4c5a';
+        roundRect(ctx, x - 34, wl - 320, 68, 150, 30);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(150, 200, 235, 0.28)';
+        roundRect(ctx, x - 26, wl - 312, 52, 134, 24);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(x - 18, wl - 300);
+        ctx.lineTo(x + 6, wl - 300);
+        ctx.lineTo(x - 18, wl - 210);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(150, 210, 255, 0.07)';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.02, wl);
+      ctx.lineTo(W * 0.24, wl);
+      ctx.lineTo(W * 0.34, wl - 250);
+      ctx.lineTo(W * 0.12, wl - 250);
+      ctx.closePath();
+      ctx.fill();
+    } else if (room === 3) {
+      // Спальня Чёрной дамы: окно с луной, занавеси и тайник в стене.
+      const wx = game.mirWindowX();
+      const top = wl - 320;
+      const gg = ctx.createLinearGradient(0, top, 0, wl - 110);
+      gg.addColorStop(0, '#3a5a84');
+      gg.addColorStop(1, '#7fa8c8');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.moveTo(wx - 46, wl - 110);
+      ctx.lineTo(wx - 46, top + 60);
+      ctx.quadraticCurveTo(wx, top - 30, wx + 46, top + 60);
+      ctx.lineTo(wx + 46, wl - 110);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 246, 214, 0.9)';
+      ctx.beginPath();
+      ctx.arc(wx + 18, top + 26, 16, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#2a2030';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(wx, top - 6);
+      ctx.lineTo(wx, wl - 110);
+      ctx.moveTo(wx - 46, top + 96);
+      ctx.lineTo(wx + 46, top + 96);
+      ctx.stroke();
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = 'rgba(74, 30, 54, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(wx + side * 58, top + 24);
+        ctx.quadraticCurveTo(wx + side * 96, (top + wl) / 2, wx + side * 70, wl - 96);
+        ctx.lineTo(wx + side * 46, wl - 96);
+        ctx.quadraticCurveTo(wx + side * 64, (top + wl) / 2, wx + side * 40, top + 24);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Тайник в стене: закрыт, пока не открыт Ларец Радзивилла.
+      const nx = W * 0.2;
+      const ny = wl - 150;
+      ctx.fillStyle = 'rgba(6, 4, 10, 0.85)';
+      roundRect(ctx, nx - 54, ny - 46, 108, 104, 12);
+      ctx.fill();
+      ctx.strokeStyle = m.radziwill ? 'rgba(255, 210, 120, 0.85)' : 'rgba(120, 110, 100, 0.35)';
+      ctx.lineWidth = 4;
+      roundRect(ctx, nx - 54, ny - 46, 108, 104, 12);
+      ctx.stroke();
+      if (m.radziwill) {
+        const glow = ctx.createRadialGradient(nx, ny - 6, 4, nx, ny - 6, 70);
+        glow.addColorStop(0, 'rgba(255, 208, 100, 0.55)');
+        glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(nx, ny - 6, 70, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#8a5a2c';
+        roundRect(ctx, nx - 28, ny - 8, 56, 36, 6);
+        ctx.fill();
+        ctx.fillStyle = '#c88a3a';
+        ctx.beginPath();
+        ctx.moveTo(nx - 28, ny - 8);
+        ctx.quadraticCurveTo(nx, ny - 54, nx + 28, ny - 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffd257';
+        ctx.fillRect(nx - 4, ny - 8, 8, 10);
+      }
+      this.drawMirTorch(ctx, W * 0.52, wl - 250, t, true);
+    }
+  }
+
+  drawMirCastle(ctx, W, wl, m) {
+    const base = wl - 2;
+    const stone = '#33465a';
+    const stoneDark = '#22313f';
+    const stoneLight = '#4a6478';
+
+    const tower = (x, w, h, roofH) => {
+      const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+      g.addColorStop(0, stoneDark);
+      g.addColorStop(0.45, stoneLight);
+      g.addColorStop(1, stoneDark);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - w / 2, base - h, w, h);
+      ctx.fillStyle = stone;
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(x - w / 2 + (i * w) / 4 + 3, base - h - 8, w / 8, 8);
+      }
+      ctx.fillStyle = '#5a3a30';
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2 - 6, base - h);
+      ctx.lineTo(x, base - h - roofH);
+      ctx.lineTo(x + w / 2 + 6, base - h);
+      ctx.closePath();
+      ctx.fill();
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          const wx = x - w * 0.24 + c * w * 0.3;
+          const wy = base - h + 26 + r * 46;
+          if (wy > base - 24) continue;
+          ctx.fillStyle =
+            (r + c + Math.round(x)) % 3 !== 0
+              ? 'rgba(255, 200, 110, 0.85)'
+              : 'rgba(10, 18, 26, 0.85)';
+          roundRect(ctx, wx, wy, w * 0.18, 20, 4);
+          ctx.fill();
+        }
+      }
+    };
+
+    // Длинная стена с зубцами.
+    ctx.fillStyle = stoneDark;
+    ctx.fillRect(W * 0.08, base - 84, W, 84);
+    ctx.fillStyle = stone;
+    for (let x = W * 0.08; x < W + 20; x += 26) {
+      ctx.fillRect(x, base - 94, 16, 10);
+    }
+    // Башни.
+    tower(W * 0.34, 92, 220, 96);
+    tower(W * 0.64, 104, 250, 110);
+    tower(W * 0.9, 86, 200, 86);
+
+    // Ворота у берега.
+    const gx = W * 0.2;
+    ctx.fillStyle = '#1b2836';
+    roundRect(ctx, gx - 46, base - 128, 92, 128, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(190, 170, 130, 0.35)';
+    ctx.lineWidth = 4;
+    roundRect(ctx, gx - 46, base - 128, 92, 128, 8);
+    ctx.stroke();
+    if (m.lockDone) {
+      // Ворота открыты: тёплый свет изнутри.
+      const glow = ctx.createLinearGradient(0, base - 118, 0, base);
+      glow.addColorStop(0, 'rgba(255, 205, 110, 0.55)');
+      glow.addColorStop(1, 'rgba(255, 180, 80, 0.08)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.moveTo(gx - 34, base);
+      ctx.lineTo(gx - 34, base - 84);
+      ctx.quadraticCurveTo(gx, base - 122, gx + 34, base - 84);
+      ctx.lineTo(gx + 34, base);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Закрытые ворота: створки и кованый замок с цепью.
+      ctx.fillStyle = '#3a2a1a';
+      roundRect(ctx, gx - 34, base - 112, 68, 112, 34);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 12, 6, 0.8)';
+      ctx.lineWidth = 2;
+      for (let i = -16; i <= 16; i += 16) {
+        ctx.beginPath();
+        ctx.moveTo(gx + i, base - 108);
+        ctx.lineTo(gx + i, base - 4);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#7f8a94';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(gx - 46, base - 66);
+      ctx.quadraticCurveTo(gx - 16, base - 98, gx, base - 68);
+      ctx.quadraticCurveTo(gx + 16, base - 98, gx + 46, base - 66);
+      ctx.stroke();
+      const gy = base - 72;
+      ctx.fillStyle = '#d8b05a';
+      roundRect(ctx, gx - 17, gy - 8, 34, 30, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#6a4a1a';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 8, 11, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#4a3410';
+      ctx.beginPath();
+      ctx.arc(gx, gy + 6, 4, 0, TAU);
+      ctx.fill();
+      ctx.fillRect(gx - 1.8, gy + 6, 3.6, 10);
+    }
+  }
+
+  drawMirTorch(ctx, x, y, t, candle = false) {
+    const flick = 0.7 + 0.3 * Math.sin(t * 9 + x * 0.01);
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 64 * flick);
+    glow.addColorStop(0, 'rgba(255, 200, 110, 0.35)');
+    glow.addColorStop(1, 'rgba(255, 170, 80, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, 64 * flick, 0, TAU);
+    ctx.fill();
+    if (candle) {
+      ctx.fillStyle = '#e8dcc0';
+      ctx.fillRect(x - 4, y - 4, 8, 26);
+      ctx.fillStyle = '#2a2030';
+      ctx.fillRect(x - 12, y + 22, 24, 4);
+    } else {
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(x - 3, y + 4, 6, 26);
+      ctx.beginPath();
+      ctx.moveTo(x - 10, y + 4);
+      ctx.lineTo(x + 10, y + 4);
+      ctx.lineTo(x + 6, y - 6);
+      ctx.lineTo(x - 6, y - 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffd27a';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 12, 5 * flick, 10 * flick, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#fff0c0';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 10, 2.4 * flick, 5 * flick, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  drawMirUnderwater(ctx, game, scene, t) {
+    const m = game.mir;
+    if (!m) return;
+    // Каменные плиты дна.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    for (let x = 0; x < this.worldW; x += 120) {
+      ctx.fillRect(x, scene.bedY - 8, 2, 16);
+    }
+    if (m.room === 1 && !m.spur) {
+      const x = scene.shoreX + scene.waterW * m.armorFrac;
+      const y = scene.bedY - 40;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+      const glow = ctx.createRadialGradient(x, y, 4, x, y, 74);
+      glow.addColorStop(0, `rgba(255, 210, 120, ${0.2 + pulse * 0.16})`);
+      glow.addColorStop(1, 'rgba(255, 200, 110, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, 74, 0, TAU);
+      ctx.fill();
+      // Доспех с красным гербом: в нём спрятана шпора.
+      ctx.fillStyle = '#8c9aa6';
+      ctx.beginPath();
+      ctx.moveTo(x - 28, y - 26);
+      ctx.quadraticCurveTo(x, y - 44, x + 28, y - 26);
+      ctx.lineTo(x + 22, y + 26);
+      ctx.lineTo(x, y + 38);
+      ctx.lineTo(x - 22, y + 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y - 42, 14, Math.PI, 0);
+      ctx.lineTo(x + 14, y - 34);
+      ctx.lineTo(x - 14, y - 34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2f3944';
+      ctx.fillRect(x - 10, y - 42, 20, 4);
+      ctx.fillStyle = '#b3282d';
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y - 18);
+      ctx.lineTo(x + 13, y - 18);
+      ctx.lineTo(x + 13, y + 2);
+      ctx.quadraticCurveTo(x, y + 22, x - 13, y + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe2a8';
+      ctx.fillRect(x - 2.2, y - 14, 4.4, 22);
+      ctx.fillRect(x - 8, y - 8, 16, 4.4);
+    }
+  }
+
+  drawMirSurface(ctx, game, scene, t, theme) {
+    const m = game.mir;
+    if (!m) return;
+    if (m.room === 2) {
+      for (const r of game.mirMirrorRects()) this.drawMirror(ctx, r, t, m);
+      return;
+    }
+    if (m.room !== 3) return;
+    const wl = scene.waterY;
+    const wx = game.mirWindowX();
+    const winBottom = wl - 110;
+
+    // Чёрная дама в окне.
+    const bob = Math.sin(t * 1.8) * 4;
+    const gx = wx;
+    const gy = winBottom - 36 + bob;
+    const gl = ctx.createRadialGradient(gx, gy, 4, gx, gy, 64);
+    gl.addColorStop(0, 'rgba(190, 230, 255, 0.5)');
+    gl.addColorStop(1, 'rgba(160, 210, 255, 0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 64, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(214, 235, 250, 0.82)';
+    ctx.beginPath();
+    ctx.arc(gx, gy - 28, 11, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(gx - 12, gy - 18);
+    ctx.quadraticCurveTo(gx - 26, gy + 18, gx - 18, gy + 46);
+    ctx.quadraticCurveTo(gx, gy + 36, gx + 18, gy + 46);
+    ctx.quadraticCurveTo(gx + 26, gy + 18, gx + 12, gy - 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(20, 20, 30, 0.8)';
+    ctx.beginPath();
+    ctx.arc(gx - 4, gy - 29, 1.6, 0, TAU);
+    ctx.arc(gx + 4, gy - 29, 1.6, 0, TAU);
+    ctx.fill();
+
+    // Падающий предмет и метка-луч.
+    const f = m.fall;
+    if (!f) return;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 8);
+    ctx.save();
+    ctx.globalAlpha = 0.45 + pulse * 0.35;
+    ctx.strokeStyle = '#cfe8ff';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(f.x, f.y - 26);
+    ctx.lineTo(f.x, wl);
+    ctx.stroke();
+    ctx.restore();
+    if (f.def) this.drawFind(ctx, f.def, f.x, f.y, Math.sin(t * 6) * 0.35, null);
+    const gl2 = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, 40);
+    gl2.addColorStop(0, 'rgba(255, 226, 168, 0.55)');
+    gl2.addColorStop(1, 'rgba(255, 210, 130, 0)');
+    ctx.fillStyle = gl2;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 40, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffe2a8';
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ЛОВИ!', f.x, f.y - 34);
+  }
+
+  drawMirror(ctx, r, t, m) {
+    const cx = r.cx;
+    const top = r.y;
+    const bottom = r.y + r.h;
+    ctx.fillStyle = '#6a5a3a';
+    roundRect(ctx, r.x - 5, top - 5, r.w + 10, r.h + 10, 38);
+    ctx.fill();
+    ctx.fillStyle = '#8a7448';
+    roundRect(ctx, r.x, top, r.w, r.h, 34);
+    ctx.fill();
+    const glass = ctx.createLinearGradient(r.x, top, r.x + r.w, bottom);
+    if (r.good && !m.mirrorFound) {
+      glass.addColorStop(0, '#b9d6ea');
+      glass.addColorStop(0.5, '#7fa8c4');
+      glass.addColorStop(1, '#48657c');
+    } else {
+      glass.addColorStop(0, '#5d7488');
+      glass.addColorStop(1, '#2c3d4c');
+    }
+    ctx.fillStyle = glass;
+    roundRect(ctx, r.x + 8, top + 8, r.w - 16, r.h - 16, 28);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(r.x + 16, top + 74);
+    ctx.lineTo(r.x + 44, top + 20);
+    ctx.lineTo(r.x + 54, top + 26);
+    ctx.lineTo(r.x + 22, top + 84);
+    ctx.closePath();
+    ctx.fill();
+    if (r.good && !m.mirrorFound) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+      // Сундук в отражении.
+      ctx.fillStyle = '#6a4a24';
+      roundRect(ctx, cx - 16, bottom - 62, 32, 22, 4);
+      ctx.fill();
+      ctx.fillStyle = '#8a6234';
+      ctx.beginPath();
+      ctx.moveTo(cx - 16, bottom - 62);
+      ctx.quadraticCurveTo(cx, bottom - 78, cx + 16, bottom - 62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd257';
+      ctx.fillRect(cx - 3, bottom - 58, 6, 8);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + pulse * 0.3;
+      const gl = ctx.createRadialGradient(cx, bottom - 50, 2, cx, bottom - 50, 44);
+      gl.addColorStop(0, 'rgba(255, 214, 110, 0.8)');
+      gl.addColorStop(1, 'rgba(255, 200, 90, 0)');
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.arc(cx, bottom - 50, 44, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      const bob = Math.sin(t * 2.6) * 3;
+      ctx.fillStyle = '#ffe2a8';
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ТАПНИ', cx, top - 16 + bob);
+    } else if (r.good && m.mirrorFound) {
+      ctx.strokeStyle = 'rgba(230, 245, 255, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, top + 30);
+      ctx.lineTo(cx + 6, top + 62);
+      ctx.lineTo(cx - 6, top + 88);
+      ctx.lineTo(cx + 10, top + 110);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#5a4526';
+    ctx.fillRect(cx - 5, bottom + 5, 10, 14);
+    ctx.fillStyle = '#7a6238';
+    roundRect(ctx, cx - 26, bottom + 16, 52, 8, 4);
+    ctx.fill();
+  }
+
+  drawMirLock(ctx, game, scene, t) {
+    const m = game.mir;
+    if (!m || !m.lock || !m.lock.running) return;
+    const l = m.lock;
+    const vw = this.viewW;
+    const pad = Math.max(24, vw * 0.07);
+    const x0 = this.camX + pad;
+    const w = Math.min(vw - pad * 2, 560);
+    const cx = x0 + w / 2;
+    // Шкала ниже панели замка, прямо над водой: на телефоне её не закрывает HUD.
+    const y = scene.waterY + 66;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 16, 24, 0.88)';
+    roundRect(ctx, x0, y - 58, w, 150, 18);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(220, 190, 130, 0.5)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, x0, y - 58, w, 150, 18);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe2a8';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ЗАМОК НА ВОРОТАХ', cx, y - 28);
+    ctx.fillStyle = '#b9c6d0';
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.fillText('Жми «РВАНУТЬ» или тапни, когда бегунок в зелёной зоне', cx, y - 6);
+    // Шкала.
+    const bx = x0 + 22;
+    const bw = w - 44;
+    const by = y + 12;
+    const bh2 = 26;
+    ctx.fillStyle = 'rgba(30, 46, 60, 0.95)';
+    roundRect(ctx, bx, by, bw, bh2, 13);
+    ctx.fill();
+    const z0 = bx + (l.zone - l.width / 2) * bw;
+    const z1 = bx + (l.zone + l.width / 2) * bw;
+    ctx.fillStyle = l.failT > 0 ? 'rgba(255, 110, 90, 0.75)' : l.flashT > 0 ? 'rgba(255, 240, 170, 0.9)' : 'rgba(110, 220, 140, 0.8)';
+    roundRect(ctx, z0, by + 2, Math.max(8, z1 - z0), bh2 - 4, 9);
+    ctx.fill();
+    const px = bx + clamp(l.pos, 0, 1) * bw;
+    ctx.fillStyle = '#ffe2a8';
+    roundRect(ctx, px - 3.5, by - 8, 7, bh2 + 16, 3.5);
+    ctx.fill();
+    ctx.fillStyle = '#fff8e8';
+    ctx.beginPath();
+    ctx.moveTo(px - 7, by - 12);
+    ctx.lineTo(px + 7, by - 12);
+    ctx.lineTo(px, by - 2);
+    ctx.closePath();
+    ctx.fill();
+    // Рывки: три огонька.
+    for (let i = 0; i < 3; i++) {
+      const px2 = cx - 28 + i * 28;
+      const py2 = y + 68;
+      ctx.beginPath();
+      ctx.arc(px2, py2, 9, 0, TAU);
+      ctx.fillStyle = i < l.hits ? '#ffd257' : 'rgba(255,255,255,0.14)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 226, 168, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawZanzibar(ctx, game, scene, t, theme) {
     const z = game.zanzibar;
     if (!z) return;
@@ -8381,7 +8995,8 @@ export class Renderer {
       if (item.def.id === 'item_miller_mask' && !game.millQuest.catfish) continue;
 
       // Ключ и клады подсвечиваются золотым ореолом, но в снегопад — еле-еле.
-      if (item.special) {
+      // Пустые доспехи в Оружейной — ловушки, им ореол не нужен.
+      if (item.special && item.def.id !== 'item_empty_armor') {
         const pulse = 0.5 + 0.5 * Math.sin(game.time * 3 + b.position.x * 0.05);
         const weatherGlow = game.weather && game.weather.glow ? game.weather.glow : 1;
         ctx.save();
@@ -8760,6 +9375,58 @@ export class Renderer {
         ctx.fillRect(-s * 0.03, -s * 0.06, s * 0.06, s * 0.1);
         ctx.fillRect(-s * 0.3, -s * 0.1, s * 0.05, s * 0.34);
         ctx.fillRect(s * 0.25, -s * 0.1, s * 0.05, s * 0.34);
+        break;
+      }
+      case 'armor': {
+        // Пустой доспех: нагрудник, плечи и шлем.
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.34, -s * 0.12);
+        ctx.quadraticCurveTo(-s * 0.24, -s * 0.36, 0, -s * 0.34);
+        ctx.quadraticCurveTo(s * 0.24, -s * 0.36, s * 0.34, -s * 0.12);
+        ctx.lineTo(s * 0.22, s * 0.34);
+        ctx.lineTo(0, s * 0.42);
+        ctx.lineTo(-s * 0.22, s * 0.34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, -s * 0.44, s * 0.16, Math.PI, 0);
+        ctx.lineTo(s * 0.16, -s * 0.38);
+        ctx.lineTo(-s * 0.16, -s * 0.38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(10, 16, 22, 0.55)';
+        ctx.fillRect(-s * 0.11, -s * 0.45, s * 0.22, s * 0.05);
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.beginPath();
+        ctx.arc(-s * 0.16, -s * 0.02, s * 0.035, 0, TAU);
+        ctx.arc(s * 0.16, -s * 0.02, s * 0.035, 0, TAU);
+        ctx.fill();
+        break;
+      }
+      case 'spur': {
+        // Рыцарская шпора: дужка и звёздочка.
+        ctx.strokeStyle = c;
+        ctx.lineWidth = s * 0.11;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-s * 0.08, 0, s * 0.25, Math.PI * 0.2, Math.PI * 1.25, true);
+        ctx.stroke();
+        ctx.fillStyle = c;
+        const rx = s * 0.26;
+        const ry = s * 0.04;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU;
+          ctx.beginPath();
+          ctx.moveTo(rx + Math.cos(a) * s * 0.05, ry + Math.sin(a) * s * 0.05);
+          ctx.lineTo(rx + Math.cos(a) * s * 0.17, ry + Math.sin(a) * s * 0.17);
+          ctx.lineTo(rx + Math.cos(a + 0.4) * s * 0.05, ry + Math.sin(a + 0.4) * s * 0.05);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(rx, ry, s * 0.08, 0, TAU);
+        ctx.fill();
         break;
       }
       case 'keys': {

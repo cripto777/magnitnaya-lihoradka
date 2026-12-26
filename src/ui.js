@@ -26,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=59';
+} from './data.js?v=61';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -241,6 +241,8 @@ const LOC_ICONS = {
     '<path d="M12 20v-8M12 12c-3 0-5-1.6-6.4-4M12 12c3 0 5-1.6 6.4-4M12 12c-1.6-2.6-1.2-5.6.4-8M2 20c2 0 2-1.2 4-1.2S8 20 10 20s2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2" stroke="currentColor" stroke-width="1.6" fill="none"/>',
   zanzibar:
     '<path d="M9 20V10M9 12c-2.6-.6-4.4-2.6-5-5M9 12c2.6-.6 4.4-2.6 5-5M5 20h9" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="17.5" cy="6" r="2.4" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M2 21c2 0 2-1.2 4-1.2S8 21 10 21s2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2" stroke="currentColor" stroke-width="1.4" fill="none"/>',
+  mir:
+    '<path d="M4 21V9h2V7h2v2h1V7h2v2h2V7h2v2h1V7h2v2h2v12M3 21h18M10 21v-5h4v5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>',
 };
 
 function locIcon(id) {
@@ -704,6 +706,14 @@ const LOCATION_QUESTS = {
     'Пробки от рома',
     'Пряжка от пиратского ремня',
   ],
+  mir: [
+    'Снять замок и войти в замок',
+    'Оружейная: добыть доспех с гербом',
+    'Зеркальный зал: бросок в зеркало',
+    'Спальня Чёрной дамы: поймать подкову, ключ и монету',
+    'Открыть Ларец Радзивилла',
+    'Успеть выйти из замка до 0:00',
+  ],
 };
 
 /** Сколько заданий выполнено в каждой локации — для счётчика на карте. */
@@ -837,6 +847,17 @@ export class UI {
       zbTideFill: document.getElementById('zb-tide-fill'),
       zbScore: document.getElementById('zb-score'),
       zbEvent: document.getElementById('zb-event'),
+
+      mirPanel: document.getElementById('mir-panel'),
+      mirTime: document.getElementById('mir-time'),
+      mirRoomName: document.getElementById('mir-room-name'),
+      mirRooms: document.getElementById('mir-rooms'),
+      mirGoals: document.getElementById('mir-goals'),
+      mirHint: document.getElementById('mir-hint'),
+      mirTugBtn: document.getElementById('btn-mir-tug'),
+      mirExitBtn: document.getElementById('btn-mir-exit'),
+      mirInscription: document.getElementById('mir-inscription'),
+      mirInscriptionOk: document.getElementById('btn-mir-inscription-ok'),
 
       chest: document.getElementById('screen-chest'),
       chestForm: document.getElementById('chest-form'),
@@ -1154,6 +1175,37 @@ export class UI {
         this.game.audio.unlock();
         this.game.audio.ui();
         this.game.zanzibarSurface();
+      });
+    }
+
+    // Мирский замок: переход по залам, рывок замка, выход и надпись о ларце.
+    if (this.el.mirRooms) {
+      this.el.mirRooms.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-mir-room]');
+        if (!btn || btn.disabled) return;
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.mirGoRoom(Number(btn.dataset.mirRoom));
+      });
+    }
+    if (this.el.mirTugBtn) {
+      this.el.mirTugBtn.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.mirTug();
+      });
+    }
+    if (this.el.mirExitBtn) {
+      this.el.mirExitBtn.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.mirExit();
+      });
+    }
+    if (this.el.mirInscriptionOk) {
+      this.el.mirInscriptionOk.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.closeMirInscription();
       });
     }
 
@@ -2868,6 +2920,50 @@ export class UI {
       return;
     }
 
+    // --- Мирский замок: правила захода на 3 минуты ------------------------
+    if (game.location.id === 'mir') {
+      const m = game.mir || {};
+      const tasks = [
+        {
+          done: !!m.lockDone,
+          title: 'Снять замок и войти',
+          hint: 'Жми «РВАНУТЬ», когда бегунок в зелёной зоне: нужно 3 рывка',
+        },
+        {
+          done: !!m.spur,
+          title: 'Оружейная: доспех с гербом',
+          hint: 'Доспех с красным гербом — в нём шпора; пустые доспехи тяжёлые, это ловушки',
+        },
+        {
+          done: !!m.mirrorFound,
+          title: 'Зеркальный зал: бросок в зеркало',
+          hint: 'Тапни по зеркалу, в котором виден сундук — магнит уйдёт в отражение',
+        },
+        {
+          done: !!m.lady,
+          title: 'Спальня Чёрной дамы',
+          hint: 'Лови тапом падающие серебряную подкову, старинный ключ и червонец',
+        },
+        {
+          done: !!m.radziwill,
+          title: 'Ларец Радзивилла',
+          hint: 'Тайник в спальне откроется после трёх удачных поимок',
+        },
+        {
+          done: false,
+          title: 'Успеть выйти до 0:00',
+          hint: 'Выход — ворота у входа. Не успел — выход платный: 200 монет',
+        },
+      ];
+      const rows = questRows(tasks, 'mir');
+      el.classList.remove('hidden');
+      el.className = `quest-card ${m.radziwill ? 'done' : 'open'}`;
+      el.innerHTML = `<div class="quest-head"><b>Правила · Мирский замок</b><span class="quest-count">3 минуты</span></div>
+        <div class="quest-list">${rows}</div>
+        <span class="quest-tail">Замок затоплен: ловишь магнитом как обычно. В каждом зале свой клад. После Ларца Радзивилла возвращайся к воротам и выходи, пока идёт время.</span>`;
+      return;
+    }
+
     if (game.location.id !== 'amsterdam') {
       el.classList.add('hidden');
       el.innerHTML = '';
@@ -3087,6 +3183,129 @@ export class UI {
         cache.evDanger = danger;
         this.el.zbEvent.classList.toggle('danger', danger);
       }
+    }
+  }
+
+  /** Панель Мирского замка: таймер 3 минуты, залы, цели и подсказки. */
+  updateMir() {
+    const panel = this.el.mirPanel;
+    if (!panel) return;
+    const game = this.game;
+    const m = game.mir;
+    const cache = this.mirCache || (this.mirCache = {});
+    const roomNames = ['Ворота', 'Оружейная', 'Зеркальный зал', 'Спальня'];
+    const playingStates = [
+      'aim',
+      'flying',
+      'sinking',
+      'bottom',
+      'retrieving',
+      'straining',
+      'snagged',
+      'broken',
+    ];
+    const lockOn = !!(game.isMir && m && m.lock.running && game.state === 'mirLock');
+    const roundOn = !!(game.isMir && m && m.active && playingStates.includes(game.state));
+    const show = lockOn || roundOn;
+    if (cache.show !== show) {
+      cache.show = show;
+      panel.classList.toggle('hidden', !show);
+      panel.classList.toggle('lock', lockOn);
+    }
+    const insc = !!(game.isMir && m && m.inscription);
+    if (this.el.mirInscription && cache.insc !== insc) {
+      cache.insc = insc;
+      this.el.mirInscription.classList.toggle('hidden', !insc);
+    }
+    if (this.el.exitMapBtn) {
+      const exitShow = !!(game.isMir && m && m.active && game.state === 'aim' && !m.inscription);
+      if (cache.exit !== exitShow) {
+        cache.exit = exitShow;
+        this.el.exitMapBtn.classList.toggle('hidden', !exitShow);
+      }
+    }
+    if (!show) return;
+
+    const sec = Math.max(0, Math.ceil(m.timeLeft));
+    const timeText = lockOn ? 'ЗАМОК' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    if (cache.time !== timeText) {
+      cache.time = timeText;
+      if (this.el.mirTime) this.el.mirTime.textContent = timeText;
+    }
+    const roomName = lockOn ? 'Вход' : roomNames[m.room] || '';
+    if (cache.roomName !== roomName) {
+      cache.roomName = roomName;
+      if (this.el.mirRoomName) this.el.mirRoomName.textContent = roomName;
+    }
+    if (cache.lockMode !== lockOn) {
+      cache.lockMode = lockOn;
+      panel.classList.toggle('lock', lockOn);
+    }
+    if (this.el.mirTugBtn) {
+      if (cache.tug !== lockOn) {
+        cache.tug = lockOn;
+        this.el.mirTugBtn.classList.toggle('hidden', !lockOn);
+        this.el.mirTugBtn.disabled = !lockOn;
+      }
+    }
+    if (this.el.mirExitBtn) {
+      const exitBtn = roundOn && m.room === 0 && game.state === 'aim' && !m.inscription;
+      if (cache.exitBtn !== exitBtn) {
+        cache.exitBtn = exitBtn;
+        this.el.mirExitBtn.classList.toggle('hidden', !exitBtn);
+      }
+    }
+    if (this.el.mirRooms) {
+      const canMove = roundOn && game.state === 'aim' && !m.inscription;
+      const unlocked = [true, true, !!m.spur, !!m.mirrorFound];
+      const key = (lockOn ? 'L' : 'R') + m.room + (canMove ? '1' : '0') + (m.spur ? 's' : '') + (m.mirrorFound ? 'm' : '');
+      if (cache.roomsKey !== key) {
+        cache.roomsKey = key;
+        for (const btn of this.el.mirRooms.querySelectorAll('[data-mir-room]')) {
+          const n = Number(btn.dataset.mirRoom);
+          const labels = ['Ворота', 'Зал 1', 'Зал 2', 'Зал 3'];
+          btn.textContent = unlocked[n] ? labels[n] : `🔒 ${labels[n]}`;
+          btn.classList.toggle('active', !lockOn && m.room === n);
+          btn.disabled = !canMove || !unlocked[n] || lockOn;
+        }
+      }
+    }
+    if (this.el.mirGoals) {
+      const g = `${m.spur ? 1 : 0}${m.mirrorFound ? 1 : 0}${m.lady ? 1 : 0}${m.radziwill ? 1 : 0}`;
+      if (cache.goals !== g) {
+        cache.goals = g;
+        const item = (done, label) => `<span class="${done ? 'done' : ''}">${done ? '✓' : '○'} ${label}</span>`;
+        this.el.mirGoals.innerHTML = [
+          item(m.spur, 'Шпора'),
+          item(m.mirrorFound, 'Зеркало'),
+          item(m.lady, 'Подкова'),
+          item(m.radziwill, 'Ларец'),
+        ].join('');
+      }
+    }
+    let hint = '';
+    if (lockOn) {
+      hint = `Жми «РВАНУТЬ», когда бегунок в зелёной зоне. Рывков: ${m.lock.hits}/3`;
+    } else if (m.room === 0) {
+      hint = m.radziwill
+        ? 'Ларец Радзивилла у тебя. Выходи из замка, пока не вышло время!'
+        : 'Ворота замка. «Выйти из замка» — забрать находки и завершить заход.';
+    } else if (m.room === 1) {
+      hint = m.spur
+        ? 'Клад Оружейной найден. Дверь в Зеркальный зал открыта.'
+        : 'Выцепи доспех с красным гербом — в нём шпора. Пустые доспехи тяжёлые, это ловушки.';
+    } else if (m.room === 2) {
+      hint = m.mirrorFound
+        ? 'Клад Зеркального зала найден. Дверь в Спальню открыта.'
+        : 'Тапни по зеркалу, в котором виден сундук: магнит уйдёт в отражение.';
+    } else if (m.room === 3) {
+      hint = m.lady
+        ? 'Ларец Радзивилла открыт! Возвращайся к воротам и выходи.'
+        : `Лови падающие предметы тапом по ним: ${m.ladyCatches}/3.`;
+    }
+    if (cache.hint !== hint) {
+      cache.hint = hint;
+      if (this.el.mirHint) this.el.mirHint.textContent = hint;
     }
   }
 
@@ -3322,6 +3541,7 @@ export class UI {
     this.updateWalk();
     this.updateHeat();
     this.updateZanzibar();
+    this.updateMir();
   }
 
   showResult(data) {
@@ -3347,6 +3567,7 @@ export class UI {
       canCross,
       ice,
       zanzibarRound,
+      mirRound,
     } = data;
 
     // Сцена и HUD остаются на месте: итог — карточка поверх игры.
@@ -3377,11 +3598,28 @@ export class UI {
     this.el.rOverline.innerHTML = `${locIcon(location.id)}<span>${location.name}</span>`;
     this.el.rTitle.classList.remove('good', 'bad');
     if (this.el.againBtn) {
-      this.el.againBtn.textContent = zanzibarRound ? 'НОВЫЙ РАУНД' : 'ЕЩЁ ЗАБРОС';
+      this.el.againBtn.textContent = zanzibarRound
+        ? 'НОВЫЙ РАУНД'
+        : mirRound
+          ? 'НОВЫЙ ЗАХОД'
+          : 'ЕЩЁ ЗАБРОС';
     }
     if (this.el.rZanzibar) {
-      this.el.rZanzibar.classList.toggle('hidden', !zanzibarRound);
-      if (zanzibarRound) {
+      this.el.rZanzibar.classList.toggle('hidden', !zanzibarRound && !mirRound);
+      if (mirRound) {
+        const sec = mirRound.timeLeft;
+        const tstr = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        this.el.rZanzibar.innerHTML = `
+          <div><span>Осталось времени</span><b>${mirRound.timeout ? '0:00' : tstr}</b></div>
+          <div><span>Забросов в замке</span><b>${mirRound.casts || 0}</b></div>
+          <div><span>Рыцарская шпора</span><b>${mirRound.spur ? '✓' : '—'}</b></div>
+          <div><span>Клад Зеркального зала</span><b>${mirRound.mirrorFound ? '✓' : '—'}</b></div>
+          <div><span>Чёрная дама</span><b>${mirRound.lady ? '✓' : '—'}</b></div>
+          <div><span>Ларец Радзивилла</span><b>${mirRound.radziwill ? '✓' : '—'}</b></div>
+          ${mirRound.timeout ? `<div><span>Платный выход</span><b>−${fmtCoins(mirRound.paid || 0)}</b></div>` : ''}
+          ${mirRound.takenName ? `<div><span>Забрали вместо монет</span><b>${mirRound.takenName}</b></div>` : ''}
+        `;
+      } else if (zanzibarRound) {
         this.el.rZanzibar.innerHTML = `
           <div><span>Результат раунда</span><b>${fmtCoins(zanzibarRound.score)}</b></div>
           <div><span>Забросов</span><b>${zanzibarRound.casts}</b></div>
@@ -3396,7 +3634,32 @@ export class UI {
       }
     }
 
-    if (zanzibarRound) {
+    if (mirRound) {
+      if (mirRound.timeout) {
+        this.el.rTitle.textContent = 'НЕ УСПЕЛ ВЫЙТИ';
+        this.el.rTitle.classList.add('bad');
+        const paidOut = mirRound.paid || 0;
+        this.el.rSub.textContent = mirRound.takenName
+          ? `Время вышло — ворота захлопнулись. Выход платный: 200 монет. Монет не хватило, поэтому Чёрная дама забрала находку «${mirRound.takenName}».`
+          : paidOut >= 200
+            ? 'Время вышло — ворота захлопнулись. Выход платный: 200 монет списаны с кошелька.'
+            : paidOut > 0
+              ? `Время вышло — ворота захлопнулись. Выход платный: 200 монет. В кошельке было только ${fmtCoins(paidOut)} — они и списаны.`
+              : 'Время вышло — ворота захлопнулись. Выход платный: 200 монет, но платить было нечем: кошелёк пуст, а находок за заход нет.';
+      } else {
+        this.el.rTitle.textContent = 'ИЗ ЗАМКА ВЫШЕЛ';
+        this.el.rTitle.classList.add('good');
+        const got = [
+          mirRound.spur ? 'рыцарская шпора' : '',
+          mirRound.mirrorFound ? 'кованый ларец' : '',
+          mirRound.lady ? 'клад Чёрной дамы' : '',
+          mirRound.radziwill ? 'Ларец Радзивилла' : '',
+        ].filter(Boolean);
+        const sec = mirRound.timeLeft;
+        const tstr = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        this.el.rSub.textContent = `Ворота остались позади. Собрано: ${got.length ? got.join(', ') : 'только мелочь'}. В запасе оставалось ${tstr}. Все находки на складе.`;
+      }
+    } else if (zanzibarRound) {
       this.el.rTitle.textContent = 'РАУНД ЗАВЕРШЁН';
       this.el.rTitle.classList.add('good');
       this.el.rSub.textContent = `Прилив поднялся до конца. Твой результат: ${fmtCoins(
@@ -3436,7 +3699,7 @@ export class UI {
       this.el.rSub.textContent = reason;
     }
 
-    if (zanzibarRound) {
+    if (zanzibarRound && !mirRound) {
       this.el.rLoot.innerHTML = `<div class="loot-row">
         <span class="loot-name">Улов, крабы и пиратские лодки</span>
         <span class="loot-meta"><b>${fmtCoins(zanzibarRound.score)} очков</b></span>
@@ -3481,14 +3744,20 @@ export class UI {
     const gained = success && !beaver && !snag && !spill;
     this.el.rWeight.textContent = `${fmtKg(weight)} кг`;
     if (this.el.rPriceLabel) {
-      this.el.rPriceLabel.textContent = zanzibarRound ? 'Результат раунда' : 'На склад';
+      this.el.rPriceLabel.textContent = mirRound
+        ? 'Добыча за заход'
+        : zanzibarRound
+          ? 'Результат раунда'
+          : 'На склад';
     }
-    this.el.rPrice.textContent = zanzibarRound
+    this.el.rPrice.textContent = mirRound
       ? fmtCoins(price)
-      : gained
-        ? `≈ ${fmtCoins(price)}`
-        : '—';
-    this.el.rPrice.style.color = gained || zanzibarRound ? '' : 'var(--red)';
+      : zanzibarRound
+        ? fmtCoins(price)
+        : gained
+          ? `≈ ${fmtCoins(price)}`
+          : '—';
+    this.el.rPrice.style.color = gained || zanzibarRound || mirRound ? '' : 'var(--red)';
     if (this.el.rCoins) this.el.rCoins.textContent = fmtCoins(coins);
 
     let gear = `Снаряжение: ${magnet.name} + ${rope.name} (${rope.length} м).`;
@@ -3500,6 +3769,7 @@ export class UI {
     this.updateMoney(coins);
     this.updateHealth();
     this.updateZanzibar();
+    this.updateMir();
   }
 
   hideResult() {

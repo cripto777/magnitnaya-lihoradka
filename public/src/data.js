@@ -688,6 +688,13 @@ export const FINDS = [
   { id: 'item_zanz_amber', name: 'Старинный янтарь', weight: 0.2, price: 750, size: 26, shape: 'amber', color: '#e0a03a', spawn: 5 },
   { id: 'treasure_zanzibar', name: 'Ларец торговца пряностями', weight: 1.6, price: 4200, size: 42, shape: 'chest', color: '#7a4a24', spawn: 0, treasure: true },
 
+  // --- Мирский замок -------------------------------------------------------
+  { id: 'item_empty_armor', name: 'Пустой доспех', weight: 16, price: 3, size: 52, shape: 'armor', color: '#7c848c', spawn: 0 },
+  { id: 'item_knight_spur', name: 'Рыцарская шпора', weight: 1.2, price: 900, size: 34, shape: 'spur', color: '#e0c060', spawn: 0 },
+  { id: 'item_silver_horseshoe', name: 'Серебряная подкова', weight: 0.7, price: 700, size: 34, shape: 'horseshoe', color: '#dfe4ea', spawn: 0 },
+  { id: 'item_mir_casket', name: 'Кованый ларец', weight: 6, price: 1300, size: 42, shape: 'chest', color: '#4c5258', spawn: 0 },
+  { id: 'treasure_radziwill', name: 'Ларец Радзивилла', weight: 12, price: 6000, size: 58, shape: 'chest', color: '#8a5a2c', spawn: 0, treasure: true },
+
   // --- золотой ключ и задания Амстердама ------------------------------------
   { id: 'item_gold_key', name: 'Золотой ключ', weight: 0.3, price: 0, size: 28, shape: 'keys', color: '#ffd257', spawn: 0, quest: true, questLabel: 'ключ' },
   { id: 'item_bronze_mermaid', name: 'Бронзовый флюгер-русалка', weight: 9.5, price: 0, size: 46, shape: 'mermaid', color: '#c49a4a', spawn: 0, quest: true, questLabel: 'задание' },
@@ -1243,6 +1250,36 @@ export const LOCATIONS = [
       fog: 0.03,
     },
   },
+  {
+    id: 'mir',
+    name: 'Мирский замок',
+    short: 'Мир',
+    tagline: 'Замок на пруду: три зала, клады и Чёрная дама',
+    desc: 'Мирский замок стоит на пруду, и после дождей вода залила его залы. На воротах висит кованый замок: сорви его магнитом и войди. Внутри три зала подряд — Оружейная, Зеркальный зал и Спальня Чёрной дамы. В каждом спрятан свой клад, а без него дверь дальше не открывается. Собери все три — и в спальне откроется тайник с Ларцом Радзивилла. На весь заход даётся 3 минуты. Выход — те же ворота: успел до 0:00 — все находки твои, не успел — выход платный, 200 монет.',
+    requiresBoat: false,
+    treasure: null,
+    treasureCount: 0,
+    climates: ['clear'],
+    loot: ['item_spoon', 'item_silver_spoon', 'item_old_coin', 'item_old_key', 'item_bottlecap', 'item_candlestick', 'item_casket'],
+    theme: {
+      sky: ['#0b1b2c', '#1d3b53', '#4a6f84', '#c98e62'],
+      sun: { x: 0.72, y: 0.34, r: 22, color: '#ffe6bd', glow: 'rgba(255,205,150,0.32)' },
+      stars: 0.35,
+      water: ['#41606e', '#213f4e', '#0a1c26'],
+      wave: 'rgba(205,235,240,0.5)',
+      haze: ['rgba(150,180,190,0.1)', 'rgba(35,65,80,0.14)', 'rgba(4,16,24,0.42)'],
+      bed: ['#3a3d3a', '#14181a'],
+      bank: ['#5a5a52', '#33342e', '#191a16'],
+      grass: '#4f6a4a',
+      reed: '#6f8660',
+      far: '#22384a',
+      mid: '#152838',
+      accent: '#f5c67a',
+      props: [],
+      weather: null,
+      fog: 0.12,
+    },
+  },
 ];
 
 // ============================================================================
@@ -1320,6 +1357,8 @@ export const CATALOG = {
   maldives: { kind: 'location', price: 50000, currency: 'coins', permanent: true },
   // Занзибар пока бесплатный: цену поставим после проверки механик.
   zanzibar: { kind: 'location', price: 0, currency: 'coins', permanent: true },
+  // Мирский замок тоже бесплатный на время проверки механик.
+  mir: { kind: 'location', price: 0, currency: 'coins', permanent: true },
 };
 
 // ============================================================================
@@ -1455,8 +1494,8 @@ export const GEM_ITEMS = [
     price: 1000,
     icon: '🗺',
     permanent: true,
-    effect: 'открывает все 8 локаций без монет',
-    desc: 'Все восемь локаций открываются сразу и навсегда. Монеты за открытие платить не нужно.',
+    effect: 'открывает все локации без монет',
+    desc: 'Все локации открываются сразу и навсегда. Монеты за открытие платить не нужно.',
   },
 ];
 
@@ -1695,6 +1734,6 @@ export const START = {
       anchor: false,
     },
   },
-  unlocked: ['fountains', 'zanzibar'],
+  unlocked: ['fountains', 'zanzibar', 'mir'],
   location: 'fountains',
 };
