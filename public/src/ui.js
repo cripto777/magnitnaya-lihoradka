@@ -26,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=62';
+} from './data.js?v=63';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);

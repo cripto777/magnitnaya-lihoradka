@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=62" />
+    <link rel="stylesheet" href="styles.css?v=63" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -127,7 +127,14 @@
         <div id="mir-lock" class="mir-lock hidden">
           <div id="mir-lock-track" class="mir-lock-track" role="slider" aria-label="Замок на воротах">
             <div id="mir-lock-zone" class="mir-lock-zone"></div>
-            <div id="mir-lock-marker" class="mir-lock-marker"></div>
+            <div id="mir-lock-marker" class="mir-lock-marker" aria-hidden="true">
+              <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+                <path d="M7 29 V15 A9 9 0 0 1 25 15 V29" fill="none" stroke="#e5483c" stroke-width="7.5" stroke-linecap="butt"/>
+                <path d="M7 15 A9 9 0 0 1 25 15" fill="none" stroke="#ff7b6a" stroke-width="2" stroke-linecap="round"/>
+                <rect x="3.25" y="21.5" width="7.5" height="7.5" rx="0.8" fill="#e8eef2"/>
+                <rect x="21.25" y="21.5" width="7.5" height="7.5" rx="0.8" fill="#e8eef2"/>
+              </svg>
+            </div>
           </div>
           <div id="mir-lock-dots" class="mir-lock-dots"><i></i><i></i><i></i></div>
         </div>
@@ -1154,6 +1161,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=62"></script>
+    <script type="module" src="src/main.js?v=63"></script>
   </body>
 </html>

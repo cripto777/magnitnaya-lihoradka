@@ -3483,7 +3483,6 @@ h2 {
   border-radius: 18px;
   background: rgba(30, 46, 60, 0.95);
   border: 1px solid rgba(220, 190, 130, 0.35);
-  overflow: hidden;
   touch-action: none;
   cursor: pointer;
 }
@@ -3499,15 +3498,15 @@ h2 {
 .mir-lock-zone.bad { background: rgba(255, 110, 90, 0.8); }
 .mir-lock-marker {
   position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 7px;
-  margin-left: -3.5px;
-  border-radius: 3.5px;
-  background: #ffe2a8;
-  box-shadow: 0 0 8px rgba(255, 226, 168, 0.8);
+  top: 50%;
+  width: 26px;
+  height: 30px;
+  transform: translate(-50%, -50%);
   pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(255, 226, 168, 0.85));
+  z-index: 1;
 }
+.mir-lock-marker svg { display: block; width: 100%; height: 100%; }
 .mir-lock-dots { display: flex; justify-content: center; gap: 8px; }
 .mir-lock-dots i {
   width: 14px;
