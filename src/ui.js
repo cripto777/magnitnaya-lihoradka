@@ -26,7 +26,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=64';
+} from './data.js?v=68';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -707,11 +707,12 @@ const LOCATION_QUESTS = {
     'Пряжка от пиратского ремня',
   ],
   mir: [
-    'Снять замок и войти в замок',
-    'Оружейная: добыть доспех с гербом',
-    'Зеркальный зал: бросок в зеркало',
+    'Снять замок с ворот и войти в замок',
+    'Стены: разбить люки 5 колодцев и половить клады в течении',
+    'Оружейная: пройти лабиринт, разбить завалы и найти шпору',
+    'Зеркальный зал: разбить зеркала и собрать золото с ларцом',
     'Спальня Чёрной дамы: поймать подкову, ключ и монету',
-    'Открыть Ларец Радзивилла',
+    'Нажать на Ларец Радзивилла: история и копейка',
     'Успеть выйти из замка до 0:00',
   ],
 };
@@ -855,6 +856,7 @@ export class UI {
       mirTime: document.getElementById('mir-time'),
       mirRoomName: document.getElementById('mir-room-name'),
       mirRooms: document.getElementById('mir-rooms'),
+      mirPaths: document.getElementById('mir-paths'),
       mirGoals: document.getElementById('mir-goals'),
       mirHint: document.getElementById('mir-hint'),
       mirLock: document.getElementById('mir-lock'),
@@ -1194,6 +1196,15 @@ export class UI {
         this.game.audio.unlock();
         this.game.audio.ui();
         this.game.mirGoRoom(Number(btn.dataset.mirRoom));
+      });
+    }
+    if (this.el.mirPaths) {
+      this.el.mirPaths.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-mir-path]');
+        if (!btn || btn.disabled) return;
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.mirSetPath(Number(btn.dataset.mirPath));
       });
     }
     if (this.el.mirCollapse) {
@@ -3235,6 +3246,7 @@ export class UI {
       'straining',
       'snagged',
       'broken',
+      'mirBounce',
     ];
     const lockOn = !!(game.isMir && m && m.lock.running && game.state === 'mirLock');
     const roundOn = !!(game.isMir && m && m.active && playingStates.includes(game.state));
@@ -3268,7 +3280,8 @@ export class UI {
       this.el.mirInscription.classList.toggle('hidden', !insc);
     }
     if (this.el.exitMapBtn) {
-      const exitShow = !!(game.isMir && m && m.active && game.state === 'aim' && !m.inscription);
+      // До снятия замка можно уйти на карту; внутри замка выход — только через ворота.
+      const exitShow = !!(game.isMir && m && !m.active && !m.lockDone && game.state === 'aim');
       if (cache.exit !== exitShow) {
         cache.exit = exitShow;
         this.el.exitMapBtn.classList.toggle('hidden', !exitShow);
@@ -3349,6 +3362,22 @@ export class UI {
         }
       }
     }
+    if (this.el.mirPaths) {
+      const pathsShow = roundOn && m.room === 1 && game.state === 'aim' && !m.inscription;
+      if (cache.pathsShow !== pathsShow) {
+        cache.pathsShow = pathsShow;
+        this.el.mirPaths.classList.toggle('hidden', !pathsShow);
+      }
+      const pKey = `${pathsShow ? 1 : 0}${m.labRoute || 0}`;
+      if (cache.pathsKey !== pKey) {
+        cache.pathsKey = pKey;
+        for (const btn of this.el.mirPaths.querySelectorAll('[data-mir-path]')) {
+          const n = Number(btn.dataset.mirPath);
+          btn.classList.toggle('active', n === m.labRoute);
+          btn.disabled = !pathsShow;
+        }
+      }
+    }
     if (this.el.mirGoals) {
       const g = `${m.spur ? 1 : 0}${m.mirrorFound ? 1 : 0}${m.lady ? 1 : 0}${m.radziwill ? 1 : 0}`;
       if (cache.goals !== g) {
@@ -3356,7 +3385,7 @@ export class UI {
         const item = (done, label) => `<span class="${done ? 'done' : ''}">${done ? '✓' : '○'} ${label}</span>`;
         this.el.mirGoals.innerHTML = [
           item(m.spur, 'Шпора'),
-          item(m.mirrorFound, 'Зеркало'),
+          item(m.mirrorFound, 'Зеркала'),
           item(m.lady, 'Подкова'),
           item(m.radziwill, 'Ларец'),
         ].join('');
@@ -3368,19 +3397,21 @@ export class UI {
     } else if (m.room === 0) {
       hint = m.radziwill
         ? 'Ларец Радзивилла у тебя. Выходи из замка, пока не вышло время!'
-        : 'Ворота замка. «Выйти из замка» — забрать находки и завершить заход.';
+        : 'Ворота замка. «Выйти из замка» — забрать находки. В колодцах у стены ещё ловится клад.';
     } else if (m.room === 1) {
       hint = m.spur
         ? 'Клад Оружейной найден. Дверь в Зеркальный зал открыта.'
-        : 'Выцепи доспех с красным гербом — в нём шпора. Пустые доспехи тяжёлые, это ловушки.';
+        : m.labRoute === 0
+          ? 'Верхний ход: сухой и пустой — кладов здесь нет. Вернись и выбери нижний ход.'
+          : 'Нижний ход: иди ◀ ▶, разбивай завалы тапом или магнитом. За каждым завалом в воде — клады.';
     } else if (m.room === 2) {
       hint = m.mirrorFound
-        ? 'Клад Зеркального зала найден. Дверь в Спальню открыта.'
-        : 'Тапни по зеркалу, в котором виден сундук: магнит уйдёт в отражение.';
+        ? 'Кованый ларец уже найден. Дверь в Спальню открыта, а золото в зеркалах ещё можно собрать.'
+        : 'Разбей зеркала тапом — из них высыплется золото. В одном спрятан кованый ларец.';
     } else if (m.room === 3) {
       hint = m.lady
-        ? 'Ларец Радзивилла открыт! Возвращайся к воротам и выходи.'
-        : `Лови падающие предметы тапом по ним: ${m.ladyCatches}/3.`;
+        ? 'Тапни по Ларцу Радзивилла в нише — прочтёшь историю, а он выкинет копейку.'
+        : `Чёрная дама летает и бросает клады: лови их тапом (${m.ladyCatches}/3).`;
     }
     if (cache.hint !== hint) {
       cache.hint = hint;
@@ -3567,18 +3598,41 @@ export class UI {
     document.body.classList.toggle('walk-on', show);
     const zin = game.isZanzibar;
     const under = game.state === 'zunder' && game.isZanzibar && game.zanzibar && game.zanzibar.under;
+    const mir = game.isMir && game.mir ? game.mir : null;
     const label = this.el.walkWrap.querySelector('.sail-label');
-    if (label) label.textContent = under ? 'ПЛЫТЬ' : 'МОСТ';
+    if (label) {
+      label.textContent = under
+        ? 'ПЛЫТЬ'
+        : zin
+          ? 'МОСТ'
+          : mir
+            ? mir.room === 1
+              ? 'ЛАБИРИНТ'
+              : 'СТЕНА'
+            : 'МОСТ';
+    }
     if (this.el.walkLeft) {
       this.el.walkLeft.setAttribute(
         'aria-label',
-        under ? 'Плыть влево' : zin ? 'Идти по мосту влево — дальше от воды' : 'Идти по мосту влево'
+        under
+          ? 'Плыть влево'
+          : zin
+            ? 'Идти по мосту влево — дальше от воды'
+            : mir
+              ? 'Идти влево'
+              : 'Идти по мосту влево'
       );
     }
     if (this.el.walkRight) {
       this.el.walkRight.setAttribute(
         'aria-label',
-        under ? 'Плыть вправо' : zin ? 'Идти по мосту вправо — к морю' : 'Идти по мосту вправо'
+        under
+          ? 'Плыть вправо'
+          : zin
+            ? 'Идти по мосту вправо — к морю'
+            : mir
+              ? 'Идти вправо'
+              : 'Идти по мосту вправо'
       );
     }
   }

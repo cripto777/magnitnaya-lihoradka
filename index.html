@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=64" />
+    <link rel="stylesheet" href="styles.css?v=68" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -131,6 +131,10 @@
           <button type="button" class="mir-room-btn" data-mir-room="1">Зал 1</button>
           <button type="button" class="mir-room-btn" data-mir-room="2">Зал 2</button>
           <button type="button" class="mir-room-btn" data-mir-room="3">Зал 3</button>
+        </div>
+        <div class="mir-paths hidden" id="mir-paths">
+          <button type="button" class="mir-path-btn" data-mir-path="0">Верхний ход</button>
+          <button type="button" class="mir-path-btn" data-mir-path="1">Нижний ход</button>
         </div>
         <div class="mir-goals" id="mir-goals"></div>
         <p class="mir-hint" id="mir-hint"></p>
@@ -1184,6 +1188,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=64"></script>
+    <script type="module" src="src/main.js?v=68"></script>
   </body>
 </html>

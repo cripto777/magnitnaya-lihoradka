@@ -10,7 +10,7 @@
 //  Здесь ничего переписывать не нужно: размер и вид берутся из def.
 // ============================================================================
 
-import { FINDS, findDef, locationDef } from './data.js?v=64';
+import { FINDS, findDef, locationDef } from './data.js?v=68';
 
 const M = window.Matter;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -114,7 +114,16 @@ export class River {
       const def = findDef(t.id);
       // t.x — точная точка (например, камыши на Цнянке), иначе берём долю воды.
       if (def && def.id === t.id) {
-        this.addSpecial(def, t.frac, t.uid, t.x, t.algae ? { algae: true } : null);
+        const item = this.addSpecial(
+          def,
+          t.frac,
+          t.uid,
+          t.x,
+          t.meta || (t.algae ? { algae: true } : null)
+        );
+        // Плавающие клады колодцев: физика не должна возвращать их в homeX —
+        // их двигает течение (см. game.updateMirCurrent).
+        if (item && t.meta && t.meta.drift) item.homeX = null;
       }
     }
   }
@@ -391,6 +400,24 @@ export class River {
 
   moveMagnet(x, y) {
     M.Body.setPosition(this.magnetBody, { x, y });
+  }
+
+  /** Передвинуть находку в заданную точку (течение в колодцах). */
+  moveItemTo(item, x, y) {
+    if (!item || item.taken) return;
+    M.Body.setPosition(item.body, { x, y });
+    M.Body.setVelocity(item.body, { x: 0, y: 0 });
+    M.Body.setAngularVelocity(item.body, 0);
+  }
+
+  /** Уронить находку с высоты в воду: она сама дойдёт до дна. */
+  dropItem(item, y) {
+    if (!item || item.taken) return;
+    item.homeX = null;
+    item.homeY = null;
+    M.Body.setPosition(item.body, { x: item.body.position.x, y });
+    M.Body.setVelocity(item.body, { x: (Math.random() - 0.5) * 20, y: 10 });
+    M.Body.setAngularVelocity(item.body, (Math.random() - 0.5) * 6);
   }
 
   /** Все находки в радиусе прилипают. Возвращает {grabbed, blocked, restricted}. */

@@ -41,12 +41,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=64';
-import { AudioKit } from './audio.js?v=64';
-import { PlayerController } from './player.js?v=64';
-import { River } from './river.js?v=64';
-import { Renderer } from './render.js?v=64';
-import { UI } from './ui.js?v=64';
+} from './data.js?v=68';
+import { AudioKit } from './audio.js?v=68';
+import { PlayerController } from './player.js?v=68';
+import { River } from './river.js?v=68';
+import { Renderer } from './render.js?v=68';
+import { UI } from './ui.js?v=68';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -58,7 +58,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=64';
+} from './net.js?v=68';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1401,11 +1401,24 @@ export class Game {
   }
 
   makeMirState() {
+    // Зеркала Зеркального зала: семь рам, в одной спрятан кованый ларец.
+    const mirrorFracs = [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.8];
+    // Ларец прячем в одном из ближних зеркал — его достанет даже стартовая снасть.
+    const goodMirror = 1 + Math.floor(Math.random() * 2);
+    const mirrors = mirrorFracs.map((frac, i) => {
+      const loot = [];
+      if (i === goodMirror) loot.push({ id: 'item_mir_casket', uid: `mir${i}-0` });
+      loot.push({ id: 'item_mir_gold', uid: `mir${i}-g0` });
+      loot.push({ id: 'item_mir_gold', uid: `mir${i}-g1` });
+      return { frac, broken: false, good: i === goodMirror, taken: [], loot };
+    });
     return {
       lockDone: false,
       active: false,
       timeLeft: 180,
-      room: 0, // 0 — ворота и выход, 1 — Оружейная, 2 — Зеркальный зал, 3 — Спальня
+      room: 0, // 0 — стены и ворота, 1 — Оружейная, 2 — Зеркальный зал, 3 — Спальня
+      playerX: null,
+      hintShown: false,
       lock: {
         hits: 0,
         pos: 0,
@@ -1425,9 +1438,53 @@ export class Game {
       fall: null,
       radziwill: false,
       inscription: false,
-      armorFrac: 0.3,
-      mirrorFrac: 0.3,
-      mirrorT: 0,
+      // Стены замка: пять колодцев под деревянными люками.
+      wells: [
+        { frac: 0.2, open: false, taken: [], loot: ['item_old_coin', 'item_old_key'] },
+        { frac: 0.35, open: false, taken: [], loot: ['item_silver_spoon', 'item_old_coin'] },
+        { frac: 0.5, open: false, taken: [], loot: ['item_casket', 'item_old_key'] },
+        { frac: 0.65, open: false, taken: [], loot: ['item_candlestick', 'item_old_coin'] },
+        { frac: 0.8, open: false, taken: [], loot: ['item_spoon', 'item_old_coin'] },
+      ],
+      // Лабиринт Оружейной: две дороги, завалы на нижней.
+      labRoute: 1,
+      labX: 0,
+      walls: [
+        {
+          frac: 0.27,
+          hp: 2,
+          broken: false,
+          taken: [],
+          loot: [
+            { id: 'item_old_coin', uid: 'lab0-0' },
+            { id: 'item_candlestick', uid: 'lab0-1' },
+          ],
+        },
+        {
+          frac: 0.52,
+          hp: 2,
+          broken: false,
+          taken: [],
+          loot: [
+            { id: 'item_knight_spur', uid: 'lab1-0' },
+            { id: 'item_old_key', uid: 'lab1-1' },
+          ],
+        },
+        {
+          frac: 0.76,
+          hp: 2,
+          broken: false,
+          taken: [],
+          loot: [
+            { id: 'item_silver_spoon', uid: 'lab2-0' },
+            { id: 'item_old_coin', uid: 'lab2-1' },
+          ],
+        },
+      ],
+      mirrors,
+      // Чёрная дама: летает по Спальне и бросает клады.
+      ghostT: 0,
+      ghostThrowT: 0,
       casts: 0,
       lootIds: [],
     };
@@ -1438,37 +1495,62 @@ export class Game {
     this.mir = this.makeMirState();
   }
 
-  /** Где в стене ворота замка (для искр и подсказок). */
+  /** Где в стене ворота замка (посередине, для искр и подсказок). */
   mirGateX() {
     const w = this.scene ? this.scene.worldW : 1200;
-    return w * 0.2;
+    return w * 0.5;
   }
 
-  /** Где в Спальне окно Чёрной дамы. */
+  /** Где в Спальне окно Чёрной дамы (фон). */
   mirWindowX() {
     const s = this.scene || { shoreX: 140, waterW: 1000 };
     return s.shoreX + s.waterW * 0.4;
   }
 
-  /** Зеркала Зеркального зала: левое, зеркало с кладом и правое. */
+  /** Где в Спальне летает Чёрная дама. */
+  mirGhostPos(t = this.mir ? this.mir.ghostT : 0) {
+    const s = this.scene || { waterY: 410, shoreX: 140, waterW: 1000 };
+    // Держим полёт в пределах видимой воды: на узком экране правый край обрезан.
+    const cx = s.shoreX + s.waterW * 0.3;
+    const rx = s.waterW * 0.15;
+    return {
+      x: cx + Math.cos(t * 0.62) * rx,
+      y: s.waterY - 188 + Math.sin(t * 1.35) * 62 + Math.sin(t * 0.9) * 16,
+    };
+  }
+
+  /** Мировая X завала в лабиринте Оружейной. */
+  mirWallX(frac) {
+    const w = this.scene ? this.scene.worldW : 1200;
+    return 50 + frac * (w - 100);
+  }
+
+  /** Какие зеркала сейчас в Зеркальном зале. */
   mirMirrorRects() {
     const m = this.mir;
     const s = this.scene || { waterY: 410, shoreX: 140, waterW: 1000 };
-    const w = 76;
-    const h = 122;
-    const fracs = [0.14, (m && m.mirrorFrac) || 0.3, 0.48];
-    return fracs.map((frac, i) => {
-      const cx = s.shoreX + s.waterW * frac;
-      return { x: cx - w / 2, y: s.waterY - h + 2, w, h, cx, good: i === 1 };
+    const w = 56;
+    const h = 100;
+    const mirrors = (m && m.mirrors) || [];
+    return mirrors.map((mir, i) => {
+      const cx = s.shoreX + s.waterW * mir.frac;
+      return {
+        x: cx - w / 2,
+        y: s.waterY - h + 2,
+        w,
+        h,
+        cx,
+        good: mir.good,
+        broken: mir.broken,
+        index: i,
+      };
     });
   }
 
-  /** Начать снятие замка: мини-игра с бегунком. */
+  /** Начать снятие замка: мини-игра с бегунком (по нажатию на замок). */
   startMirLock() {
     const m = this.mir;
-    m.room = 0;
-    m.lockDone = false;
-    m.active = false;
+    if (!m || m.lockDone) return;
     m.lock = {
       hits: 0,
       pos: 0,
@@ -1489,9 +1571,23 @@ export class Game {
     this.ui.setWeight(0, this.ropeCapacity, false);
     this.ui.setPull('hidden');
     this.ui.toast(
-      'На воротах кованый замок: жми «РВАНУТЬ», когда бегунок в зелёной зоне. Нужно 3 рывка',
-      4200
+      'Замок на воротах: жми «РВАНУТЬ» или тапни по шкале, когда бегунок в зелёной зоне. Нужно 3 рывка. Коснись сцены, чтобы отойти',
+      4600
     );
+  }
+
+  /** Отойти от замка: закрыть мини-игру и вернуться к прогулке по стенам. */
+  cancelMirLock() {
+    const m = this.mir;
+    if (!this.isMir || !m || !m.lock.running) return false;
+    m.lock.running = false;
+    m.lock.hits = 0;
+    m.lock.pos = 0;
+    m.lock.flashT = 0;
+    m.lock.failT = 0;
+    this.resumePlay();
+    this.ui.updateMir();
+    return true;
   }
 
   /** Рывок в мини-игре замка. Возвращает true, если рывок зачтён. */
@@ -1538,13 +1634,13 @@ export class Game {
     m.active = true;
     m.timeLeft = 180;
     m.room = 1;
-    m.armorFrac = 0.22 + Math.random() * 0.14;
-    m.mirrorFrac = 0.3;
+    m.labRoute = 1;
+    m.labX = 0;
     m.ladyTimer = 3 + Math.random() * 2;
     m.lootIds = [];
     const s = this.scene;
-    this.addSparks(this.mirGateX(), s.waterY - 84, 22, '#ffe2a8');
-    this.addText(this.mirGateX(), s.waterY - 118, 'ЗАМОК СНЯТ!', '#ffd257', 18, 2);
+    this.addSparks(this.mirGateX(), s.waterY - 24, 22, '#ffe2a8');
+    this.addText(this.mirGateX(), s.waterY - 64, 'ЗАМОК СНЯТ!', '#ffd257', 18, 2);
     this.audio.buy();
     this.haptic('success');
     this.river.setLocation(this.location);
@@ -1576,7 +1672,10 @@ export class Game {
     }
     this.cancelAim();
     m.room = room;
+    // На узком экране панель закрывает зеркала и Чёрную даму — сворачиваем её в кружок с таймером.
+    if (room >= 1 && this.ui && window.innerWidth < 720) this.ui.mirCollapsed = true;
     m.fall = null;
+    if (room === 1) m.labX = 0;
     if (room === 3) m.ladyTimer = 3 + Math.random() * 2;
     this.river.setLocation(this.location);
     this.river.setSpecials(this.specialSpawns());
@@ -1588,96 +1687,273 @@ export class Game {
         : 'Ворота замка. «Выйти из замка» — забрать находки и завершить заход.',
       1: m.spur
         ? 'Оружейная: клад уже найден. Можно идти дальше.'
-        : 'Оружейная: выцепи доспех с красным гербом — в нём рыцарская шпора. Пустые доспехи — тяжёлые ловушки.',
+        : 'Лабиринт: нижний ход с завалами и кладами, верхний — пустой. Иди ◀ ▶, завалы разбивай тапом или магнитом.',
       2: m.mirrorFound
-        ? 'Зеркальный зал: клад уже найден. Можно идти дальше.'
-        : 'Зеркальный зал: тапни по зеркалу, в котором виден сундук. Бросок в пустое зеркало — впустую.',
+        ? 'Зеркальный зал: кованый ларец уже найден. Ещё можно разбить зеркала и собрать золото.'
+        : 'Зеркальный зал: разбей зеркала тапом — из них высыплется золото в воду. В одном спрятан кованый ларец.',
       3: m.lady
-        ? 'Спальня Чёрной дамы: ларец уже открыт. Возвращайся к воротам и выходи!'
-        : 'Спальня Чёрной дамы: лови падающие предметы тапом по ним.',
+        ? 'Спальня Чёрной дамы: тапни по Ларцу Радзивилла в нише — история и копейка за каждое нажатие!'
+        : 'Спальня Чёрной дамы: Чёрная дама летает и бросает клады — лови их тапом по предмету.',
     };
-    this.ui.toast(tips[room] || '', 3000);
+    this.ui.toast(tips[room] || '', 3400);
     return true;
   }
 
-  /** Нажатие по сцене замка: замок, зеркало, падающий предмет. */
+  /** Выбрать дорогу в лабиринте Оружейной: 0 — верхний ход, 1 — нижний с кладами. */
+  mirSetPath(route) {
+    const m = this.mir;
+    if (!this.isMir || !m || !m.active || m.room !== 1 || m.inscription) return false;
+    if (this.state !== 'aim') {
+      this.ui.toast('Сначала вытяни снасть', 1500);
+      return false;
+    }
+    if (route !== 0 && route !== 1) return false;
+    if (route === m.labRoute) return true;
+    if (m.labX > 0.2) {
+      this.ui.toast('Дорогу меняют у входа в лабиринт: вернись назад ◀', 2400);
+      this.audio.fail();
+      return false;
+    }
+    m.labRoute = route;
+    m.labX = 0;
+    this.applyLocationGeometry();
+    this.magnet.x = this.scene.handX;
+    this.magnet.y = this.scene.handY;
+    this.audio.ui();
+    this.ui.updateWalk();
+    this.ui.toast(
+      route === 0
+        ? 'Верхний ход: сухой и пустой — кладов здесь нет'
+        : 'Нижний ход: в воде завалы, за каждым лежат клады',
+      2600
+    );
+    return true;
+  }
+
+  /** Нажатие по сцене замка: замок, завал, зеркало, ларец или падающий клад. */
   tapMir(x, y) {
     if (!this.isMir || !this.mir) return false;
     const m = this.mir;
+    const s = this.scene;
     if (m.lock.running) {
-      this.mirTug();
+      this.cancelMirLock();
       return true;
     }
+    // Замок на воротах посередине: пока не снят — мигает и открывает плашку с бегунком.
+    if (!m.lockDone) {
+      if (this.state !== 'aim') return false;
+      const gx = this.mirGateX();
+      const gy = s.waterY - 2;
+      if (x >= gx - 66 && x <= gx + 66 && y >= gy - 168 && y <= gy + 8) {
+        this.startMirLock();
+        return true;
+      }
+      return false;
+    }
     if (m.inscription || !m.active) return false;
-    if (m.room === 2 && this.state === 'aim' && !m.mirrorFound) {
-      for (const r of this.mirMirrorRects()) {
-        if (x >= r.x - 12 && x <= r.x + r.w + 12 && y >= r.y - 12 && y <= r.y + r.h + 16) {
-          if (r.good) {
-            this.mirMirrorCast();
-          } else {
-            this.ui.toast('В этом зеркале пусто — ищи зеркало с сундуком', 2000);
-            this.audio.fail();
-            this.haptic('error');
-          }
+    if (this.state !== 'aim') return false;
+    if (m.room === 1 && m.labRoute === 1) {
+      for (let i = 0; i < m.walls.length; i++) {
+        const w = m.walls[i];
+        if (w.broken) continue;
+        const wx = this.mirWallX(w.frac);
+        if (x >= wx - 46 && x <= wx + 46 && y >= s.waterY - 190 && y <= s.bedY + 10) {
+          this.mirHitWall(i);
           return true;
         }
       }
     }
-    if (m.room === 3 && m.fall && !m.fall.caught) {
-      const f = m.fall;
-      if (Math.hypot(x - f.x, y - f.y) < 52) {
-        this.catchMirFall(f);
-        return true;
+    if (m.room === 2) {
+      const rects = this.mirMirrorRects();
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i];
+        if (x >= r.x - 12 && x <= r.x + r.w + 12 && y >= r.y - 12 && y <= r.y + r.h + 18) {
+          if (!m.mirrors[i].broken) this.mirBreakMirror(i);
+          return true;
+        }
+      }
+    }
+    if (m.room === 3) {
+      // Ларец Радзивилла в нише стены: история и копейка за каждое нажатие.
+      if (m.radziwill) {
+        const nx = s.worldW * 0.2;
+        const ny = s.waterY - 150;
+        if (x >= nx - 62 && x <= nx + 62 && y >= ny - 62 && y <= ny + 66) {
+          this.mirTapChest();
+          return true;
+        }
+      }
+      if (m.fall && !m.fall.caught) {
+        const f = m.fall;
+        if (Math.hypot(x - f.x, y - f.y) < 58) {
+          this.catchMirFall(f);
+          return true;
+        }
       }
     }
     return false;
   }
 
-  /** Бросок в зеркало с отражением сундука: магнит выныривает из парного зеркала. */
-  mirMirrorCast() {
+  /** Колодец у стены замка под точкой падения магнита (или -1). */
+  mirWellAt(x) {
     const m = this.mir;
     const s = this.scene;
-    if (!this.isMir || !m || !m.active || m.room !== 2 || m.mirrorFound) return false;
-    if (this.state !== 'aim') return false;
-    const chestX = s.shoreX + s.waterW * m.mirrorFrac;
-    if (!this.river.items.some((it) => it.def.id === 'item_mir_casket' && !it.taken)) {
-      this.river.addSpecial(findDef('item_mir_casket'), m.mirrorFrac);
+    if (!m || !s) return -1;
+    for (let i = 0; i < m.wells.length; i++) {
+      const wx = s.shoreX + m.wells[i].frac * s.waterW;
+      if (Math.abs(x - wx) <= 36) return i;
     }
-    this.cancelAim();
-    m.mirrorT = 1.2;
-    const startX = chestX;
-    const startY = s.waterY - 132;
-    const endX = clamp(chestX + 4, s.shoreX + 14, s.worldW - 20);
-    this.flight = {
-      from: { x: startX, y: startY },
-      to: { x: endX, y: s.waterY },
-      curve: this.buildParabola(startX, startY, endX, s.waterY, 26),
-      t: 0,
-      dur: 0.55,
-    };
-    this.state = 'flying';
-    this.sailDir = 0;
-    this.walkDir = 0;
-    this.haul = [];
-    this.attachedWeight = 0;
-    this.ropeBroken = false;
-    this.aimPointer = null;
+    return -1;
+  }
+
+  /** Первый удар по люку: крышка разбита, колодец открыт. */
+  mirBreakLid(i, x) {
+    const m = this.mir;
+    const s = this.scene;
+    const well = m && m.wells[i];
+    if (!well || well.open) return;
+    well.open = true;
+    this.addSplash(x, s.waterY, 0.75);
+    this.addSparks(x, s.waterY - 12, 22, '#e0c48a');
+    this.addText(x, s.waterY - 54, 'ЛЮК РАЗБИТ!', '#ffe2a8', 16, 1.7);
+    this.audio.creak();
+    this.haptic('light');
+    this.shake = 0.35;
+    this.ui.toast(
+      'Крышка люка разбита! Брось магнит в колодец ещё раз — под ним сильное течение и плывут клады',
+      3200
+    );
+  }
+
+  /** Магнит отскочил от люка или завала и вернулся в руку. */
+  mirBounceBack(x) {
+    const s = this.scene;
+    this.state = 'mirBounce';
+    this.bounceT = 0;
+    this.bounceFrom = { x, y: s.waterY - 8 };
     this.magnet.visible = true;
     this.magnet.inWater = false;
-    this.magnet.x = startX;
-    this.magnet.y = startY;
-    this.casts += 1;
-    this.save();
-    this.ui.updateMoney(this.coins);
-    this.ui.updateSail();
-    this.ui.updateWalk();
-    this.audio.whoosh();
+    this.magnet.x = this.bounceFrom.x;
+    this.magnet.y = this.bounceFrom.y;
+    this.flight = null;
+    this.addSplash(x, s.waterY, 0.45);
+    this.ui.setPull('hidden');
+    this.ui.setWeight(0, this.ropeCapacity, false);
+  }
+
+  /** Удар по завалу в лабиринте: первый ломает, второй разбирает и открывает клады. */
+  mirHitWall(i) {
+    const m = this.mir;
+    const s = this.scene;
+    const w = m && m.walls[i];
+    if (!w || w.broken) return false;
+    const wx = this.mirWallX(w.frac);
+    w.hp = Math.max(0, w.hp - 1);
+    this.addDust(wx, s.waterY + 12, 10);
+    this.addSparks(wx, s.waterY - 40, w.hp === 0 ? 22 : 10, '#d8c8a0');
+    this.addSplash(wx, s.waterY, 0.35);
+    this.audio.clank(w.hp === 0 ? 2 : 1);
     this.haptic('light');
-    this.addText(startX, startY - 34, 'В ЗЕРКАЛО!', '#bfe6ff', 16, 1.4);
+    this.shake = 0.3;
+    if (w.hp > 0) {
+      this.addText(wx, s.waterY - 96, 'ЗАВАЛ ТРЕЩИТ!', '#ffe2a8', 15, 1.4);
+      this.ui.toast('Завал треснул: ударь ещё раз', 1400);
+      return true;
+    }
+    w.broken = true;
+    this.addText(wx, s.waterY - 96, 'ЗАВАЛ РАЗОБРАН!', '#8affa8', 16, 1.8);
+    this.haptic('success');
+    this.spawnWallLoot(i);
+    if (w.loot.some((l) => l.id === 'item_knight_spur')) {
+      this.ui.toast('Из-под завала видна рыцарская шпора — вытащи её магнитом!', 2600);
+      this.audio.success();
+    } else {
+      this.ui.toast('Завал разобран: клад в воде — тащи магнитом!', 2200);
+    }
     return true;
   }
 
-  /** Чёрная дама роняет очередной предмет из окна. */
+  /** Выложить оставшиеся клады разобранного завала на дно рядом с ним. */
+  spawnWallLoot(i) {
+    const m = this.mir;
+    const s = this.scene;
+    const w = m && m.walls[i];
+    if (!w || !s) return;
+    const wx = this.mirWallX(w.frac);
+    w.loot.forEach((l, k) => {
+      if (w.taken.includes(l.uid)) return;
+      if (this.river.items.some((it) => it.labUid === l.uid && !it.taken)) return;
+      const def = findDef(l.id);
+      if (!def) return;
+      const x = wx + 30 + k * 30;
+      const frac = (x - s.shoreX) / s.waterW;
+      this.river.addSpecial(def, frac, l.uid, x, { lab: i, labUid: l.uid });
+    });
+  }
+
+  /** Разбить зеркало: золото (и ларец) высыпается в воду. */
+  mirBreakMirror(i) {
+    const m = this.mir;
+    const s = this.scene;
+    const mir = m && m.mirrors[i];
+    if (!mir || mir.broken) return false;
+    mir.broken = true;
+    const r = this.mirMirrorRects()[i];
+    this.addSparks(r.cx, r.y + r.h * 0.45, 28, '#cfe8ff');
+    this.addText(r.cx, r.y - 14, 'ЗЕРКАЛО РАЗБИТО!', '#bfe6ff', 15, 1.6);
+    this.audio.clank(2);
+    this.haptic('success');
+    this.shake = 0.3;
+    mir.loot.forEach((l, k) => {
+      if (mir.taken.includes(l.uid)) return;
+      if (this.river.items.some((it) => it.mirrorUid === l.uid && !it.taken)) return;
+      const def = findDef(l.id);
+      if (!def) return;
+      const frac = mir.frac + (k - 0.5) * 0.03;
+      const it = this.river.addSpecial(def, frac, l.uid, r.cx + (k - 0.5) * 26, {
+        mirror: i,
+        mirrorUid: l.uid,
+      });
+      if (it) this.river.dropItem(it, s.waterY - 14);
+    });
+    if (mir.good) {
+      this.ui.toast('Из зеркала посыпалось золото и кованый ларец! Тащи магнитом', 2800);
+    } else {
+      this.ui.toast('Из зеркала высыпалось золото в воду — опусти магнит и собери', 2400);
+    }
+    return true;
+  }
+
+  /** Нажатие на Ларец Радзивилла: показать историю и выкинуть копейку. */
+  mirTapChest() {
+    const m = this.mir;
+    const s = this.scene;
+    if (!this.isMir || !m || !m.active || m.room !== 3 || !m.radziwill || m.inscription) return false;
+    m.inscription = true;
+    this.coins += 1;
+    const nx = s.worldW * 0.2;
+    const ny = s.waterY - 150;
+    this.addFx({
+      type: 'coin',
+      x: nx + 12,
+      y: ny - 26,
+      vx: 120 + Math.random() * 90,
+      vy: -260 - Math.random() * 60,
+      size: 7,
+      life: 1.3,
+      grav: 760,
+    });
+    this.addText(nx, ny - 80, '+1 КОПЕЙКА', '#ffd257', 15, 1.4);
+    this.addSparks(nx, ny - 14, 12, '#ffd257');
+    this.audio.buy();
+    this.haptic('light');
+    this.save();
+    this.ui.updateMoney(this.coins);
+    if (this.ui) this.ui.updateMir();
+    return true;
+  }
+
+  /** Чёрная дама летает по Спальне и бросает очередной клад. */
   spawnMirFall() {
     const m = this.mir;
     const s = this.scene;
@@ -1685,19 +1961,23 @@ export class Game {
     const ids = ['item_silver_horseshoe', 'item_old_key', 'item_old_coin'];
     const id = ids[Math.min(m.ladyCatches, ids.length - 1)];
     const def = findDef(id);
-    const x = this.mirWindowX() + (Math.random() - 0.5) * 36;
-    const y0 = s.waterY - 170;
+    const g = this.mirGhostPos();
+    const x0 = g.x + (Math.random() - 0.5) * 18;
+    const y0 = g.y + 26;
     m.fall = {
       id,
       def,
-      x,
+      x: x0,
+      x0,
+      vx: (Math.random() - 0.5) * 60,
       y: y0,
       y0,
       t: 0,
-      dur: 1.7 + Math.random() * 0.35,
+      dur: 1.55 + Math.random() * 0.35,
       caught: false,
     };
-    this.addText(x, y0 - 44, 'ЧЁРНАЯ ДАМА БРОСАЕТ!', '#cfe8ff', 14, 1.5);
+    m.ghostThrowT = 0.55;
+    this.addText(g.x, g.y - 44, 'ЧЁРНАЯ ДАМА БРОСАЕТ!', '#cfe8ff', 14, 1.5);
     this.audio.plop();
   }
 
@@ -1909,7 +2189,6 @@ export class Game {
       return;
     }
     if (!m.active) return;
-    if (m.mirrorT > 0) m.mirrorT = Math.max(0, m.mirrorT - dt);
 
     // Надпись о Ларце открыта — время в замке стоит.
     if (m.inscription) return;
@@ -1922,7 +2201,8 @@ export class Game {
       this.state === 'retrieving' ||
       this.state === 'straining' ||
       this.state === 'snagged' ||
-      this.state === 'broken';
+      this.state === 'broken' ||
+      this.state === 'mirBounce';
     if (!playing) return;
 
     m.timeLeft = Math.max(0, m.timeLeft - dt);
@@ -1931,19 +2211,22 @@ export class Game {
       return;
     }
 
-    // Спальня: Чёрная дама роняет подкову, ключ и монету.
+    // Спальня: Чёрная дама летает по залу и бросает подкову, ключ и монету.
     if (m.room === 3) {
+      m.ghostT += dt;
+      if (m.ghostThrowT > 0) m.ghostThrowT = Math.max(0, m.ghostThrowT - dt);
       if (m.fall) {
         const f = m.fall;
         f.t += dt;
         const k = clamp(f.t / f.dur, 0, 1);
+        f.x = f.x0 + f.vx * k;
         f.y = lerp(f.y0, s.waterY - 6, k);
         if (f.t >= f.dur) {
           m.fall = null;
           m.ladyTimer = 4 + Math.random() * 2;
           this.addSplash(f.x, s.waterY, 0.4);
           if (m.ladyCatches < 3) {
-            this.ui.toast('Не успел: предмет упал в воду. Чёрная дама бросит снова', 1800);
+            this.ui.toast('Не успел: клад упал в воду. Чёрная дама бросит снова', 1800);
           }
           this.audio.plop();
         }
@@ -1953,6 +2236,23 @@ export class Game {
       }
     } else if (m.fall) {
       m.fall = null;
+    }
+  }
+
+  /** Течение под открытыми колодцами: клады плавают по кругу у дна. */
+  updateMirCurrent() {
+    if (!this.isMir || !this.mir || !this.river) return;
+    const m = this.mir;
+    const s = this.scene;
+    if (!s || m.room !== 0) return;
+    for (const it of this.river.items) {
+      if (it.well == null || it.taken || it.attached || it.wasAttached) continue;
+      const w = m.wells[it.well];
+      if (!w || !w.open) continue;
+      const cx = s.shoreX + w.frac * s.waterW;
+      const x = cx + Math.sin(this.time * 1.7 + (it.wellPhase || 0)) * 24;
+      const y = s.bedY - it.radius - 4 + Math.sin(this.time * 2.3 + (it.wellPhase || 0)) * 3;
+      this.river.moveItemTo(it, x, y);
     }
   }
 
@@ -3673,6 +3973,10 @@ export class Game {
   /** После ребуса можно ходить по мосту туда-сюда. */
   get canWalk() {
     if (this.location.id === 'amsterdam' && this.quest.crossed && !this.aboard) return true;
+    if (this.isMir && this.mir && !this.aboard) {
+      // Стены замка и лабиринт Оружейной: герой ходит сам.
+      if (this.mir.room === 0 || this.mir.room === 1) return true;
+    }
     if (this.isZanzibar && this.zanzibar && this.zanzibar.active && !this.aboard) {
       if (this.state === 'zunder' && this.zanzibar.under) return true;
       return [
@@ -4344,6 +4648,30 @@ export class Game {
     if (Math.abs(s.shoreX - shoreX) > 0.01) {
       s.shoreX = shoreX;
       s.waterW = Math.max(130, s.worldW - shoreX - 20);
+    }
+
+    // Мирский замок: стены и ворота (0), лабиринт Оружейной (1).
+    if (this.isMir && this.mir) {
+      const m = this.mir;
+      s.mode = 'mir';
+      s.facing = 1;
+      if (m.room === 0) {
+        if (m.playerX == null) m.playerX = s.worldW * 0.36;
+        s.playerX = clamp(m.playerX, 40, s.worldW - 44);
+        s.feetY = s.waterY - 132; // верх стены замка
+      } else if (m.room === 1) {
+        const span = s.worldW - 100;
+        s.playerX = clamp(50 + m.labX * span, 46, s.worldW - 46);
+        // Верхний ход сухой, нижний — по колено в воде.
+        s.feetY = m.labRoute === 0 ? s.waterY - 84 : s.waterY + 30;
+      } else {
+        s.playerX = Math.max(46, s.shoreX - 46);
+        s.feetY = s.bankY;
+      }
+      s.handX = s.playerX + 26;
+      s.handY = s.feetY - 62;
+      this.player.bindScene(s);
+      return;
     }
 
     if (this.isLake) {
@@ -5387,10 +5715,8 @@ export class Game {
     }
     if (this.isMir) {
       const m = this.mir;
-      if (!m || !m.lockDone) {
-        this.startMirLock();
-        return;
-      }
+      if (!m) return;
+      if (m.lock.running) return;
       if (m.inscription) {
         this.ui.toast('Сначала закрой надпись о Ларце Радзивилла', 1800);
         return;
@@ -5492,6 +5818,12 @@ export class Game {
       this.ui.toast('Здоровье на нуле: клады не вытянуть — верёвка оборвётся', 2600);
     } else if (this.health <= WORLD.lowHealth) {
       this.ui.toast('Сил мало — бросок будет слабым. Поешь в магазине', 2400);
+    } else if (this.isMir && this.mir && !this.mir.lockDone && !this.mir.hintShown) {
+      this.mir.hintShown = true;
+      this.ui.toast(
+        'Стены замка: тапни по мигающему замку на воротах. А можно гулять по стене ◀ ▶ и бросать магнит в колодцы',
+        4600
+      );
     }
   }
 
@@ -5646,6 +5978,39 @@ export class Game {
   enterWater() {
     const scene = this.scene;
     const endX = this.flight ? this.flight.to.x : this.magnet.x;
+
+    // Мирский замок: люки колодцев на стенах и завалы в лабиринте.
+    if (this.isMir && this.mir) {
+      const m = this.mir;
+      if (m.active && m.room === 1 && m.labRoute === 1) {
+        for (let i = 0; i < m.walls.length; i++) {
+          const w = m.walls[i];
+          if (w.broken) continue;
+          if (Math.abs(endX - this.mirWallX(w.frac)) <= 42) {
+            this.flight = null;
+            this.mirHitWall(i);
+            this.mirBounceBack(endX);
+            return;
+          }
+        }
+      }
+      if (m.room === 0) {
+        const idx = this.mirWellAt(endX);
+        if (idx >= 0) {
+          const well = m.wells[idx];
+          if (!well.open) {
+            this.flight = null;
+            this.mirBreakLid(idx, endX);
+            this.mirBounceBack(endX);
+            return;
+          }
+          m.wellDrop = idx;
+          this.addText(endX, scene.waterY - 40, 'В КОЛОДЕЦ!', '#bfe6ff', 15, 1.4);
+        } else {
+          m.wellDrop = -1;
+        }
+      }
+    }
 
     // Фонтаны Минска: магнит обязан перелететь чашу фонтана.
     if (this.location.id === 'fountains' && this.flight && endX > this.fountainRect().x) {
@@ -7068,17 +7433,58 @@ export class Game {
       }
     }
 
-    // --- Мирский замок: клады залов -----------------------------------------
+    // --- Мирский замок: колодцы, лабиринт и зеркала ---------------------------
     if (this.location.id === 'mir' && this.mir) {
       const m = this.mir;
-      if (m.room === 1 && !m.spur) {
-        // Доспех с гербом (в нём шпора) и пустые доспехи-ловушки.
-        for (const frac of [0.1, 0.5, 0.68, 0.86]) {
-          treasures.push({ id: 'item_empty_armor', frac });
-        }
-        treasures.push({ id: 'item_knight_spur', frac: clamp(m.armorFrac, 0.12, 0.4), quest: true });
+      const sc = this.scene;
+      if (m.room === 0) {
+        // Под открытыми колодцами в сильном течении плавают клады.
+        m.wells.forEach((w, i) => {
+          if (!w.open) return;
+          w.loot.forEach((id, k) => {
+            const uid = `w${i}-${k}`;
+            if (w.taken.includes(uid)) return;
+            treasures.push({
+              id,
+              frac: w.frac + (k - 0.5) * 0.035,
+              uid,
+              meta: { well: i, wellUid: uid, wellPhase: i * 1.3 + k * 2.1, drift: true },
+            });
+          });
+        });
+      } else if (m.room === 1) {
+        // Клады видны только после того, как завал разобран.
+        m.walls.forEach((w, i) => {
+          if (!w.broken) return;
+          w.loot.forEach((l, k) => {
+            if (w.taken.includes(l.uid)) return;
+            const x = this.mirWallX(w.frac) + 30 + k * 30;
+            treasures.push({
+              id: l.id,
+              x,
+              frac: sc ? (x - sc.shoreX) / sc.waterW : 0.5,
+              uid: l.uid,
+              meta: { lab: i, labUid: l.uid },
+            });
+          });
+        });
+      } else if (m.room === 2) {
+        // Золото и ларец из разбитых зеркал лежат на дне, пока их не соберут.
+        m.mirrors.forEach((mir, i) => {
+          if (!mir.broken) return;
+          const cx = sc ? sc.shoreX + sc.waterW * mir.frac : 400;
+          mir.loot.forEach((l, k) => {
+            if (mir.taken.includes(l.uid)) return;
+            treasures.push({
+              id: l.id,
+              x: cx + (k - 0.5) * 26,
+              frac: mir.frac,
+              uid: l.uid,
+              meta: { mirror: i, mirrorUid: l.uid },
+            });
+          });
+        });
       }
-      // Кованый ларец в Зеркальном зале появляется только после броска в зеркало.
     }
 
     // Обычные клады: пока лежат на дне, попадают в каждый заброс.
@@ -7363,6 +7769,21 @@ export class Game {
       if (ids.includes('item_empty_armor')) {
         notes.push('Пустой доспех — ловушка: тяжёлый и почти ничего не стоит.');
       }
+      // Отмечаем собранные находки колодцев, лабиринта и зеркал.
+      for (const it of this.haul) {
+        if (it.wellUid && m.wells[it.well] && !m.wells[it.well].taken.includes(it.wellUid)) {
+          m.wells[it.well].taken.push(it.wellUid);
+          notes.push(`Из колодца поднято: ${it.def.name}.`);
+        }
+        if (it.labUid && m.walls[it.lab] && !m.walls[it.lab].taken.includes(it.labUid)) {
+          m.walls[it.lab].taken.push(it.labUid);
+          notes.push(`Из-под завала поднято: ${it.def.name}.`);
+        }
+        if (it.mirrorUid && m.mirrors[it.mirror] && !m.mirrors[it.mirror].taken.includes(it.mirrorUid)) {
+          m.mirrors[it.mirror].taken.push(it.mirrorUid);
+          notes.push(`Из зеркала собрано: ${it.def.name}.`);
+        }
+      }
     }
 
     // Сокровища пиратов на Мальдивах.
@@ -7475,7 +7896,7 @@ export class Game {
       this.zanzibarAfterCast(this.haul, stored.value, note);
       return;
     }
-    if (this.isMir && this.mir && this.mir.active) {
+    if (this.isMir && this.mir) {
       this.mirAfterCast(this.haul, stored.value, note);
       return;
     }
@@ -7963,6 +8384,23 @@ export class Game {
         if (this.snagT >= 1.2) this.finishSnag();
         break;
       }
+      case 'mirBounce': {
+        this.bounceT += dt;
+        const p = clamp(this.bounceT / 0.55, 0, 1);
+        const k = easeOut(p);
+        const s = this.scene;
+        this.magnet.x = lerp(this.bounceFrom.x, s.handX, k);
+        this.magnet.y = lerp(this.bounceFrom.y, s.handY, k) - Math.sin(k * Math.PI) * 70;
+        if (p >= 1) {
+          this.state = 'aim';
+          this.magnet.x = s.handX;
+          this.magnet.y = s.handY;
+          this.magnet.inWater = false;
+          this.haul = [];
+          this.attachedWeight = 0;
+        }
+        break;
+      }
       case 'ice': {
         this.iceT += dt;
         this.magnet.y = this.scene.waterY - 8 + Math.sin(this.time * 13) * 1.1;
@@ -8003,10 +8441,31 @@ export class Game {
 
     // Ходьба по мосту после ребуса — туда и обратно.
     if (this.walkDir !== 0 && this.canWalk && this.state === 'aim') {
-      this.bridgePos = clamp(this.bridgePos + this.walkDir * dt * 0.3, 0, 1);
-      this.applyLocationGeometry();
-      this.magnet.x = this.scene.handX;
-      this.magnet.y = this.scene.handY;
+      if (this.isMir && this.mir && (this.mir.room === 0 || this.mir.room === 1)) {
+        const mr = this.mir;
+        const s = this.scene;
+        if (mr.room === 0) {
+          mr.playerX = clamp(mr.playerX + this.walkDir * dt * 180, 40, s.worldW - 44);
+        } else {
+          let nx = mr.labX + this.walkDir * dt * 0.2;
+          if (mr.labRoute === 1) {
+            // Стоящий завал не пускает дальше.
+            for (const w of mr.walls) {
+              if (w.broken) continue;
+              if (w.frac > mr.labX - 0.02 && nx > w.frac - 0.065) nx = w.frac - 0.065;
+            }
+          }
+          mr.labX = clamp(nx, 0, 1);
+        }
+        this.applyLocationGeometry();
+        this.magnet.x = s.handX;
+        this.magnet.y = s.handY;
+      } else {
+        this.bridgePos = clamp(this.bridgePos + this.walkDir * dt * 0.3, 0, 1);
+        this.applyLocationGeometry();
+        this.magnet.x = this.scene.handX;
+        this.magnet.y = this.scene.handY;
+      }
     }
 
     // Занзибар: герой отходит по пляжу от воды (осьминог, прилив).
@@ -8045,6 +8504,7 @@ export class Game {
 
     // Физика всегда живёт: находки должны лежать на дне, а не висеть.
     this.river.update(dt);
+    this.updateMirCurrent(dt);
 
     if (this.state === 'bottom' || this.state === 'retrieving' || this.state === 'straining') {
       const w = this.river.totalWeight();

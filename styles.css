@@ -3506,7 +3506,21 @@ h2 {
 }
 .mir-room-btn.active { background: rgba(255, 181, 69, 0.28); border-color: #ffb545; color: #fff3d6; }
 .mir-room-btn:disabled { opacity: 0.45; cursor: default; }
+.mir-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.mir-paths.hidden { display: none; }
+.mir-path-btn {
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(150, 210, 235, 0.4);
+  background: rgba(26, 44, 58, 0.85);
+  color: #d8eaf4;
+  font: 700 11px/1.1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.mir-path-btn.active { background: rgba(120, 200, 240, 0.24); border-color: #8fd4f4; color: #eaf8ff; }
+.mir-path-btn:disabled { opacity: 0.45; cursor: default; }
 .mir-panel.lock .mir-rooms,
+.mir-panel.lock .mir-paths,
 .mir-panel.lock .mir-goals { display: none; }
 .mir-goals { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; color: #b9c2c8; }
 .mir-goals .done { color: #8affa8; font-weight: 700; }
