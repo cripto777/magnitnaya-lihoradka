@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=68';
+import { WORLD } from './data.js?v=70';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -5041,52 +5041,182 @@ export class Renderer {
       ctx.fillRect(x, scene.bedY - 8, 2, 16);
     }
     if (m.room === 0) {
-      // Сильное течение под открытыми колодцами: струи и стрелки.
+      // Кирпичные колодцы у стены замка: ствол от поверхности до дна, на дне — клады.
+      const top = scene.waterY - 2;
+      const bot = scene.bedY + 4;
+      const half = 33;
+      const bw = 11;
+      const bh = 14;
       m.wells.forEach((w, i) => {
-        if (!w.open) return;
         const x = scene.shoreX + w.frac * scene.waterW;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(190, 235, 255, 0.26)';
-        ctx.lineWidth = 2.4;
-        for (let k = 0; k < 5; k++) {
-          const off = Math.sin(t * 3.2 + k * 1.7 + i) * 14;
-          ctx.beginPath();
-          ctx.moveTo(x - 16 + off, scene.waterY + 20 + k * 18);
-          ctx.lineTo(x + 16 + off, scene.waterY + 36 + k * 18);
-          ctx.stroke();
+        // Тёмная вода внутри ствола.
+        const inner = ctx.createLinearGradient(0, top, 0, bot);
+        inner.addColorStop(0, 'rgba(6, 18, 28, 0.94)');
+        inner.addColorStop(0.55, 'rgba(14, 36, 52, 0.86)');
+        inner.addColorStop(1, 'rgba(4, 12, 20, 0.95)');
+        ctx.fillStyle = inner;
+        ctx.fillRect(x - half, top, half * 2, bot - top);
+        // Кирпичные стенки ствола (слева и справа).
+        for (const side of [-1, 1]) {
+          const bx = side < 0 ? x - half - bw : x + half;
+          ctx.fillStyle = side < 0 ? '#8f4d38' : '#6e392a';
+          ctx.fillRect(bx, top, bw, bot - top);
+          ctx.strokeStyle = 'rgba(28, 12, 8, 0.6)';
+          ctx.lineWidth = 1.2;
+          let row = 0;
+          for (let yy = top; yy < bot; yy += bh) {
+            ctx.beginPath();
+            ctx.moveTo(bx, yy);
+            ctx.lineTo(bx + bw, yy);
+            ctx.stroke();
+            const off = row % 2 ? bw * 0.5 : 0;
+            ctx.beginPath();
+            ctx.moveTo(bx + off, yy);
+            ctx.lineTo(bx + off, Math.min(bot, yy + bh));
+            ctx.stroke();
+            row += 1;
+          }
         }
-        const ay = scene.bedY - 40;
-        const k = (Math.sin(t * 4 + i) + 1) / 2;
-        ctx.strokeStyle = 'rgba(210, 240, 255, 0.55)';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(x - 34 + k * 12, ay);
-        ctx.lineTo(x + 6 + k * 12, ay);
-        ctx.moveTo(x - 2 + k * 12, ay - 7);
-        ctx.lineTo(x + 6 + k * 12, ay);
-        ctx.lineTo(x - 2 + k * 12, ay + 7);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(200, 235, 255, 0.6)';
-        ctx.font = '700 11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('ТЕЧЕНИЕ', x, ay - 18);
-        ctx.restore();
+        // Кирпичное дно колодца.
+        ctx.fillStyle = '#59301f';
+        ctx.fillRect(x - half - bw, bot - 12, (half + bw) * 2, 16);
+        ctx.fillStyle = 'rgba(255, 214, 140, 0.22)';
+        ctx.fillRect(x - half - bw + 2, bot - 12, (half + bw) * 2 - 4, 3);
+        // Клад на дне виден, пока не поднят. Достать его можно только магнитом в колодце.
+        if (!w.open) {
+          const n = w.loot.length;
+          w.loot.forEach((id, k) => {
+            const uid = `w${i}-${k}`;
+            if (w.taken.includes(uid)) return;
+            const lx = x + (k - (n - 1) / 2) * 21;
+            this.drawMirWellLoot(ctx, lx, bot - 27, id, t + k * 0.7);
+          });
+        }
+        // Сильное течение в открытом колодце: струи и стрелка.
+        if (w.open) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(190, 235, 255, 0.26)';
+          ctx.lineWidth = 2.4;
+          for (let k = 0; k < 5; k++) {
+            const off = Math.sin(t * 3.2 + k * 1.7 + i) * 14;
+            ctx.beginPath();
+            ctx.moveTo(x - 16 + off, top + 20 + k * 18);
+            ctx.lineTo(x + 16 + off, top + 36 + k * 18);
+            ctx.stroke();
+          }
+          const ay = scene.bedY - 40;
+          const k = (Math.sin(t * 4 + i) + 1) / 2;
+          ctx.strokeStyle = 'rgba(210, 240, 255, 0.55)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(x - 34 + k * 12, ay);
+          ctx.lineTo(x + 6 + k * 12, ay);
+          ctx.moveTo(x - 2 + k * 12, ay - 7);
+          ctx.lineTo(x + 6 + k * 12, ay);
+          ctx.lineTo(x - 2 + k * 12, ay + 7);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(200, 235, 255, 0.6)';
+          ctx.font = '700 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('ТЕЧЕНИЕ', x, ay - 18);
+          ctx.restore();
+        }
       });
     } else if (m.room === 1 && m.labRoute === 1) {
-      // Подводная часть завалов в лабиринте.
-      m.walls.forEach((w) => {
-        if (w.broken) return;
-        const x = 50 + w.frac * (this.worldW - 100);
-        ctx.fillStyle = 'rgba(40, 52, 62, 0.55)';
-        ctx.beginPath();
-        ctx.moveTo(x - 34, scene.waterY);
-        ctx.lineTo(x + 30, scene.waterY);
-        ctx.lineTo(x + 44, scene.bedY + 4);
-        ctx.lineTo(x - 42, scene.bedY + 4);
-        ctx.closePath();
-        ctx.fill();
-      });
+      // Подводный лабиринт Оружейной: белые стены и коридоры.
+      this.drawMirMaze(ctx, game, scene, t);
     }
+  }
+
+  /** Лабиринт внизу Оружейной: каменные стены и проходы. */
+  drawMirMaze(ctx, game, scene, t) {
+    const wl = scene.waterY;
+    const bed = scene.bedY;
+    const W = this.worldW;
+    // Пол-коридор лабиринта.
+    ctx.fillStyle = 'rgba(214, 226, 234, 0.1)';
+    ctx.fillRect(0, bed - 46, W, 46);
+    const wall = (x, y, w, h) => {
+      ctx.fillStyle = 'rgba(6, 14, 22, 0.35)';
+      ctx.fillRect(x + 4, y + 5, w, h);
+      ctx.fillStyle = '#d8e2e8';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillRect(x, y, w, 3);
+      ctx.fillStyle = 'rgba(86, 106, 120, 0.4)';
+      ctx.fillRect(x, y + h - 3, w, 3);
+      ctx.strokeStyle = 'rgba(70, 90, 104, 0.32)';
+      ctx.lineWidth = 1.2;
+      for (let yy = y; yy < y + h; yy += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, yy);
+        ctx.lineTo(x + w, yy);
+        ctx.stroke();
+      }
+    };
+    const rows = [wl + 84, wl + 176, wl + 268];
+    rows.forEach((ry, r) => {
+      const segs =
+        r % 2 === 0
+          ? [[0.04, 0.3], [0.4, 0.62], [0.72, 0.98]]
+          : [[0.0, 0.16], [0.24, 0.46], [0.56, 0.86]];
+      for (const [a, b] of segs) wall(a * W, ry, (b - a) * W, 18);
+    });
+    const posts = [0.1, 0.34, 0.5, 0.66, 0.9];
+    posts.forEach((f, i) => {
+      const x = f * W - 9;
+      const y0 = rows[i % 2];
+      wall(x, y0 + 18, 18, rows[2] - y0 - 18);
+    });
+    // Борт бассейна.
+    wall(0, bed - 16, W, 20);
+  }
+
+  /** Значок клада на дне колодца: монета, ключ или ложка. */
+  drawMirWellLoot(ctx, x, y, id, t) {
+    const tw = 0.75 + 0.25 * Math.sin(t * 3.2);
+    ctx.save();
+    ctx.globalAlpha = tw;
+    if (id.includes('key')) {
+      ctx.strokeStyle = '#e8c060';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x - 5, y, 4.5, 0, TAU);
+      ctx.moveTo(x - 1, y);
+      ctx.lineTo(x + 9, y);
+      ctx.moveTo(x + 9, y);
+      ctx.lineTo(x + 9, y + 5);
+      ctx.moveTo(x + 5, y);
+      ctx.lineTo(x + 5, y + 4);
+      ctx.stroke();
+    } else if (id.includes('spoon')) {
+      ctx.fillStyle = '#cfd6dc';
+      ctx.beginPath();
+      ctx.ellipse(x - 4, y - 2, 4, 6, -0.4, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#cfd6dc';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 1, y + 3);
+      ctx.lineTo(x + 8, y + 9);
+      ctx.stroke();
+    } else {
+      const g = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, 7);
+      g.addColorStop(0, '#fff0a8');
+      g.addColorStop(1, '#c88a2a');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, 6.2, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#8a5a18';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(120, 70, 10, 0.55)';
+      ctx.beginPath();
+      ctx.arc(x, y, 2.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   drawMirSurface(ctx, game, scene, t, theme) {
@@ -5102,6 +5232,7 @@ export class Renderer {
     }
     if (m.room === 2) {
       for (const r of game.mirMirrorRects()) this.drawMirror(ctx, r, t, m);
+      this.drawMirBridge(ctx, game, scene, t);
       return;
     }
     if (m.room !== 3) return;
@@ -5178,7 +5309,7 @@ export class Renderer {
       ctx.fillStyle = '#ffe2a8';
       ctx.font = '800 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('ТАПНИ: ИСТОРИЯ', nx, ny - 68 - pulse * 3);
+      ctx.fillText('ТАПНИ: МОНЕТКА', nx, ny - 68 - pulse * 3);
       ctx.globalAlpha = 1;
     }
 
@@ -5210,135 +5341,196 @@ export class Renderer {
     ctx.fillText('ЛОВИ!', f.x, f.y - 34);
   }
 
-  /** Колодцы у стены замка: деревянные люки и открытые проёмы с течением. */
+  /** Мост в Зеркальном зале: дощатый настил ездит по воде туда-сюда. */
+  drawMirBridge(ctx, game, scene, t) {
+    const m = game.mir;
+    const br = game.mirBridgeRect();
+    const on = m.bridge && m.bridge.on;
+    const wl = scene.waterY;
+    // Тень на воде.
+    ctx.fillStyle = 'rgba(4, 10, 16, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(br.cx, wl + 16, br.w * 0.48, 8, 0, 0, TAU);
+    ctx.fill();
+    // Настил: доски.
+    ctx.fillStyle = on ? '#8a5c30' : '#7a4f28';
+    roundRect(ctx, br.x, br.y, br.w, br.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#3c2612';
+    ctx.lineWidth = 2;
+    roundRect(ctx, br.x, br.y, br.w, br.h, 6);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(40, 24, 10, 0.45)';
+    ctx.lineWidth = 1.5;
+    for (let x = br.x + 16; x < br.x + br.w; x += 18) {
+      ctx.beginPath();
+      ctx.moveTo(x, br.y + 3);
+      ctx.lineTo(x, br.y + br.h - 3);
+      ctx.stroke();
+    }
+    // Столбики и верёвка вдоль перил.
+    for (const side of [0, 1]) {
+      const px = side ? br.x + br.w - 10 : br.x + 10;
+      ctx.fillStyle = '#5a3a1c';
+      ctx.fillRect(px - 3, br.y - 16, 6, 20);
+      ctx.fillStyle = '#c88a3a';
+      ctx.beginPath();
+      ctx.arc(px, br.y - 18, 4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(230, 200, 140, 0.7)'; 
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(br.x + 10, br.y - 16);
+    ctx.quadraticCurveTo(br.cx, br.y - 22 + Math.sin(t * 3) * 2, br.x + br.w - 10, br.y - 16);
+    ctx.stroke();
+    // Подсказка: тап по мосту — запрыгнуть или сойти.
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+    ctx.globalAlpha = 0.65 + pulse * 0.35;
+    ctx.fillStyle = on ? '#ffe2a8' : '#fff3d6';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(on ? 'ТЫ НА МОСТУ · ТАПНИ, ЧТОБЫ СОЙТИ' : 'МОСТ · ТАПНИ, ЧТОБЫ ЗАПРЫГНУТЬ', br.cx, br.y + 58);
+    ctx.globalAlpha = 1;
+  }
+
+  /** Колодцы у стены замка: кирпичный венец, деревянный люк или открытый проём. */
   drawMirWells(ctx, game, scene, t) {
     const m = game.mir;
     const wl = scene.waterY;
-    const ring = 30;
+    const half = 33;
+    const bw = 11;
     m.wells.forEach((w, i) => {
       const x = scene.shoreX + w.frac * scene.waterW;
       const bob = Math.sin(t * 1.6 + i) * 1.5;
-      ctx.fillStyle = '#3a4652';
-      ctx.beginPath();
-      ctx.ellipse(x, wl + 2 + bob, ring, 10, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#55646f';
-      ctx.beginPath();
-      ctx.ellipse(x, wl - 2 + bob, ring - 4, 7, 0, 0, TAU);
-      ctx.fill();
+      // Кирпичный венец вокруг устья колодца.
+      ctx.fillStyle = '#59301f';
+      ctx.fillRect(x - half - bw - 5, wl - 12 + bob, (half + bw + 5) * 2, 14);
+      ctx.fillStyle = '#a45c42';
+      ctx.fillRect(x - half - bw - 5, wl - 12 + bob, (half + bw + 5) * 2, 5);
+      ctx.strokeStyle = 'rgba(28, 12, 8, 0.55)';
+      ctx.lineWidth = 1.2;
+      for (let xx = x - half - bw - 5 + 18; xx < x + half + bw + 5; xx += 22) {
+        ctx.beginPath();
+        ctx.moveTo(xx, wl - 12 + bob);
+        ctx.lineTo(xx, wl + 2 + bob);
+        ctx.stroke();
+      }
       if (!w.open) {
-        // Деревянный люк с железными скобами.
+        // Деревянная крышка люка с железными скобами.
         ctx.fillStyle = '#7a5a34';
         ctx.beginPath();
-        ctx.ellipse(x, wl - 4 + bob, ring - 6, 8, 0, 0, TAU);
+        ctx.ellipse(x, wl - 9 + bob, half + 2, 9, 0, 0, TAU);
         ctx.fill();
         ctx.strokeStyle = '#4a3520';
         ctx.lineWidth = 2;
-        for (const dx of [-12, 0, 12]) {
+        for (const dx of [-18, -6, 6, 18]) {
           ctx.beginPath();
-          ctx.moveTo(x + dx, wl - 11 + bob);
-          ctx.lineTo(x + dx, wl + 3 + bob);
+          ctx.moveTo(x + dx, wl - 17 + bob);
+          ctx.lineTo(x + dx, wl - 1 + bob);
           ctx.stroke();
         }
         ctx.beginPath();
-        ctx.ellipse(x, wl - 4 + bob, ring - 6, 8, 0, 0, TAU);
+        ctx.ellipse(x, wl - 9 + bob, half + 2, 9, 0, 0, TAU);
         ctx.stroke();
         ctx.fillStyle = '#9aa6ae';
-        ctx.fillRect(x - ring + 8, wl - 7 + bob, 4, 3);
-        ctx.fillRect(x + ring - 12, wl - 7 + bob, 4, 3);
+        ctx.fillRect(x - half + 6, wl - 12 + bob, 5, 3);
+        ctx.fillRect(x + half - 11, wl - 12 + bob, 5, 3);
       } else {
         // Открытый колодец: тёмный проём и щепки от крышки.
-        ctx.fillStyle = 'rgba(4, 10, 16, 0.85)';
+        ctx.fillStyle = 'rgba(4, 10, 16, 0.9)';
         ctx.beginPath();
-        ctx.ellipse(x, wl - 3 + bob, ring - 8, 6, 0, 0, TAU);
+        ctx.ellipse(x, wl - 8 + bob, half - 2, 7, 0, 0, TAU);
         ctx.fill();
         ctx.strokeStyle = '#8a6a3e';
         ctx.lineWidth = 3;
-        for (const [dx, dy, len] of [[-20, 4, 10], [-12, -4, 8], [16, 5, 9], [22, -2, 7]]) {
+        for (const [dx, dy, len] of [[-22, 2, 10], [-12, -7, 8], [16, 3, 9], [24, -4, 7]]) {
           ctx.beginPath();
           ctx.moveTo(x + dx, wl + dy + bob);
           ctx.lineTo(x + dx + len * 0.6, wl + dy - 6 + bob);
           ctx.stroke();
         }
       }
-      ctx.fillStyle = w.open ? '#ffe2a8' : 'rgba(220, 208, 184, 0.65)';
+      ctx.fillStyle = w.open ? '#ffe2a8' : 'rgba(230, 216, 190, 0.8)';
       ctx.font = '700 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(w.open ? 'КОЛОДЕЦ ОТКРЫТ' : 'ЛЮК', x, wl - 24 + bob);
+      ctx.fillText(w.open ? 'КОЛОДЕЦ ОТКРЫТ' : 'ЛЮК', x, wl - 28 + bob);
     });
   }
 
-  /** Завалы в лабиринте Оружейной: пока целы — не пускают и прячут клады. */
+  /** Закрытые ходы лабиринта Оружейной: белую стену надо разбить тапом или магнитом. */
   drawMirWalls(ctx, game, scene, t) {
     const m = game.mir;
+    if (m.labRoute !== 1) return;
     const wl = scene.waterY;
+    const bed = scene.bedY;
     m.walls.forEach((w, i) => {
       const x = 50 + w.frac * (this.worldW - 100);
       if (w.broken) {
-        // Разобранный завал: доски и камни на воде.
-        ctx.strokeStyle = '#6a5638';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(x - 26, wl + 6);
-        ctx.lineTo(x - 4, wl + 1);
-        ctx.moveTo(x + 4, wl + 5);
-        ctx.lineTo(x + 30, wl - 1);
-        ctx.stroke();
-        ctx.fillStyle = '#56626c';
-        ctx.beginPath();
-        ctx.arc(x - 14, wl + 8, 6, 0, TAU);
-        ctx.arc(x + 16, wl + 10, 5, 0, TAU);
-        ctx.fill();
+        // Проход разбит: обломки белых блоков по краям, путь открыт.
+        ctx.fillStyle = '#cfd9df';
+        for (const [dx, dy, ww, hh] of [[-48, wl + 4, 20, 14], [-54, bed - 30, 24, 16], [34, wl + 34, 18, 12], [38, bed - 26, 26, 16]]) {
+          ctx.fillRect(x + dx, dy, ww, hh);
+        }
+        ctx.strokeStyle = 'rgba(70, 90, 104, 0.4)';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(x - 48, wl + 4, 20, 14);
+        ctx.strokeRect(x + 38, bed - 26, 26, 16);
+        ctx.fillStyle = 'rgba(140, 255, 168, 0.85)';
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('ХОД ОТКРЫТ', x, wl - 20);
         return;
       }
-      // Груда камней и брёвен от дна до поверхности.
-      const topY = wl - 62;
-      const g = ctx.createLinearGradient(x - 34, 0, x + 34, 0);
-      g.addColorStop(0, '#3a4650');
-      g.addColorStop(0.5, '#5a6872');
-      g.addColorStop(1, '#2f3a44');
+      // Белая каменная стена, закрывшая ход лабиринта.
+      const halfW = 26;
+      const top = wl - 34;
+      const bot = bed + 4;
+      const g = ctx.createLinearGradient(x - halfW, 0, x + halfW, 0);
+      g.addColorStop(0, '#b9c7d0');
+      g.addColorStop(0.45, '#f1f6f9');
+      g.addColorStop(1, '#a8b8c2');
       ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(x - 40, wl + 46);
-      ctx.lineTo(x - 34, wl - 32);
-      ctx.lineTo(x - 20, topY + 6);
-      ctx.lineTo(x + 4, topY - 10);
-      ctx.lineTo(x + 28, topY + 10);
-      ctx.lineTo(x + 38, wl - 26);
-      ctx.lineTo(x + 40, wl + 46);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(12, 18, 24, 0.55)';
-      ctx.lineWidth = 2;
-      for (const [dx, dy, r] of [[-18, -14, 13], [8, -24, 15], [20, -6, 12], [-4, -4, 12], [-22, 28, 14], [10, 26, 15]]) {
+      ctx.fillRect(x - halfW, top, halfW * 2, bot - top);
+      ctx.strokeStyle = 'rgba(72, 92, 106, 0.5)';
+      ctx.lineWidth = 1.6;
+      const bh = 26;
+      let row = 0;
+      for (let yy = top; yy < bot; yy += bh) {
         ctx.beginPath();
-        ctx.ellipse(x + dx, (topY + wl) / 2 + dy, r, r * 0.72, (dx + dy) * 0.03, 0, TAU);
+        ctx.moveTo(x - halfW, yy);
+        ctx.lineTo(x + halfW, yy);
         ctx.stroke();
-      }
-      ctx.strokeStyle = '#7a5c36';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(x - 30, wl - 18);
-      ctx.lineTo(x + 26, wl - 44);
-      ctx.moveTo(x - 22, wl - 44);
-      ctx.lineTo(x + 30, wl - 12);
-      ctx.stroke();
-      if (w.hp <= 1) {
-        ctx.strokeStyle = 'rgba(255, 230, 170, 0.85)';
-        ctx.lineWidth = 2;
+        const off = row % 2 ? halfW * 0.5 : 0;
         ctx.beginPath();
-        ctx.moveTo(x - 8, topY + 2);
-        ctx.lineTo(x + 2, topY + 24);
-        ctx.lineTo(x - 6, topY + 44);
-        ctx.lineTo(x + 8, wl - 8);
+        ctx.moveTo(x - halfW + off, yy);
+        ctx.lineTo(x - halfW + off, Math.min(bot, yy + bh));
+        ctx.stroke();
+        row += 1;
+      }
+      // Верхний бортик стены.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - halfW - 4, top - 6, halfW * 2 + 8, 8);
+      ctx.fillStyle = '#8fa2ae';
+      ctx.fillRect(x - halfW - 4, top + 2, halfW * 2 + 8, 3);
+      if (w.hp <= 1) {
+        // Трещина после первого удара.
+        ctx.strokeStyle = 'rgba(40, 56, 68, 0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, top + 10);
+        ctx.lineTo(x + 4, top + 60);
+        ctx.lineTo(x - 8, top + 110);
+        ctx.lineTo(x + 6, top + 170);
+        ctx.lineTo(x - 4, bot - 12);
         ctx.stroke();
       }
       const pulse = 0.5 + 0.5 * Math.sin(t * 5 + i);
-      ctx.globalAlpha = 0.55 + pulse * 0.45;
+      ctx.globalAlpha = 0.6 + pulse * 0.4;
       ctx.fillStyle = '#ffe2a8';
       ctx.font = '800 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(w.hp <= 1 ? 'ТАПНИ ЕЩЁ' : 'ТАПНИ', x, topY - 26);
+      ctx.fillText(w.hp <= 1 ? 'ТАПНИ ЕЩЁ' : 'РАЗБЕЙ ХОД', x, top - 20);
       ctx.globalAlpha = 1;
     });
   }

@@ -43,6 +43,11 @@ export const GEM_ITEMS = {
   all_locations: { price: 1000, kind: "permanent" },
 };
 
+// Уровни, которые открываются напрямую за Telegram Stars (цена в звёздах).
+export const STAR_LOCATIONS = {
+  zanzibar: { price: 100, title: "Пляж Занзибара" },
+};
+
 // Мини-приложение может прислать сохранение; больше 64 КБ не принимаем.
 const MAX_SAVE_BYTES = 64 * 1024;
 
@@ -145,6 +150,7 @@ function fixPlayer(player) {
   if (!Array.isArray(player.owned)) player.owned = [];
   if (!player.charges || typeof player.charges !== "object" || Array.isArray(player.charges)) player.charges = {};
   if (!Array.isArray(player.payments)) player.payments = [];
+  if (!Array.isArray(player.locations)) player.locations = [];
   if (!Array.isArray(player.stars)) player.stars = [];
   if (!player.days || typeof player.days !== "object") player.days = {};
   return player;
@@ -166,6 +172,7 @@ function getPlayer(user) {
       stars: [],
       gems: 0,
       owned: [],
+      locations: [],
       charges: {},
       payments: [],
     };
@@ -181,6 +188,7 @@ function walletOf(player) {
   return {
     gems: player.gems || 0,
     owned: Array.isArray(player.owned) ? player.owned : [],
+    locations: Array.isArray(player.locations) ? player.locations : [],
     charges: player.charges || {},
     god: ADMIN_IDS.includes(String(player.id)),
   };
@@ -255,15 +263,40 @@ export async function apiWallet(body) {
   return { status: 200, body: { ok: true, wallet: walletOf(player) } };
 }
 
-/** POST /api/invoice: счёт Telegram Stars на пакет алмазов. */
+/** POST /api/invoice: счёт Telegram Stars на пакет алмазов или на уровень. */
 export async function apiInvoice(body) {
   const user = verifyInitData(body && body.initData);
   if (!user) return { status: 401, body: { ok: false, error: "bad initData" } };
-  const stars = Number(body && body.stars);
-  if (!GEM_PACKS.includes(stars)) return { status: 400, body: { ok: false, error: "bad pack" } };
   if (!TOKEN) return { status: 503, body: { ok: false, error: "bot is off" } };
 
+  const locId = String((body && body.location) || "");
   const nonce = Math.random().toString(36).slice(2, 10);
+
+  if (locId) {
+    const loc = STAR_LOCATIONS[locId];
+    if (!loc) return { status: 400, body: { ok: false, error: "bad location" } };
+    const player = getPlayer(user);
+    if (player.locations.includes(locId)) {
+      return { status: 409, body: { ok: false, error: "already", wallet: walletOf(player) } };
+    }
+    try {
+      const url = await tgApi("createInvoiceLink", {
+        title: loc.title,
+        description: `Открытие уровня «${loc.title}» в игре «Магнитная лихорадка» за ${loc.price} ⭐. Уровень остаётся открытым навсегда.`,
+        payload: `location:${locId}:${user.id}:${nonce}`,
+        currency: "XTR",
+        prices: [{ label: loc.title, amount: loc.price }],
+      });
+      return { status: 200, body: { ok: true, url } };
+    } catch (error) {
+      console.error("createInvoiceLink (location):", error.message);
+      return { status: 502, body: { ok: false, error: "invoice failed" } };
+    }
+  }
+
+  const stars = Number(body && body.stars);
+  if (!GEM_PACKS.includes(stars)) return { status: 400, body: { ok: false, error: "bad pack" } };
+
   const payload = `gems:${stars}:${user.id}:${nonce}`;
   try {
     const url = await tgApi("createInvoiceLink", {
@@ -398,6 +431,44 @@ async function creditStarsPayment(payment, payer) {
   if (!payment) return;
   const chargeId = String(payment.telegram_payment_charge_id || "");
   const payload = String(payment.invoice_payload || "");
+
+  // Покупка уровня за звёзды: открываем его игроку навсегда.
+  const locMatch = /^location:([a-z_]+):(\d+):[a-z0-9]+$/.exec(payload);
+  if (locMatch) {
+    const locId = locMatch[1];
+    const loc = STAR_LOCATIONS[locId];
+    const userId = locMatch[2];
+    if (!loc || payment.currency !== "XTR" || payment.total_amount !== loc.price) {
+      console.log("successful_payment: location mismatch", payload, payment.currency, payment.total_amount);
+      return;
+    }
+    if (payer && String(payer.id) !== userId) {
+      console.log("successful_payment: payer mismatch", payer.id, userId);
+      return;
+    }
+    const user = {
+      id: userId,
+      first_name: (payer && payer.first_name) || "",
+      username: (payer && payer.username) || "",
+    };
+    const player = getPlayer(user);
+    if (!chargeId || player.payments.some((p) => p.chargeId === chargeId)) {
+      console.log("successful_payment: duplicate", chargeId || "no charge id");
+      return;
+    }
+    if (!player.locations.includes(locId)) player.locations.push(locId);
+    player.stars.push({ stars: loc.price, chargeId, at: new Date().toISOString() });
+    player.payments.push({ chargeId, stars: loc.price, location: locId, at: new Date().toISOString() });
+    if (player.payments.length > 500) player.payments.splice(0, player.payments.length - 500);
+    await flushPlayers();
+    console.log(`successful_payment: location ${locId} to player ${userId} (charge ${chargeId})`);
+    await tgApi("sendMessage", {
+      chat_id: userId,
+      text: `🗺 Уровень «${loc.title}» открыт! Заходи в игру и играй.`,
+    }).catch((error) => console.error("sendMessage after payment:", error.message));
+    return;
+  }
+
   const match = /^gems:(\d+):(\d+):[a-z0-9]+$/.exec(payload);
   if (!match) {
     console.log("successful_payment: unknown payload", payload);

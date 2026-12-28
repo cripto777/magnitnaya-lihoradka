@@ -10,7 +10,7 @@
 //  Здесь ничего переписывать не нужно: размер и вид берутся из def.
 // ============================================================================
 
-import { FINDS, findDef, locationDef } from './data.js?v=68';
+import { FINDS, findDef, locationDef } from './data.js?v=70';
 
 const M = window.Matter;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -441,7 +441,7 @@ export class River {
 
       // Для части заданий нужна конкретная снасть — без неё предмет не берётся.
       if (gate) {
-        const msg = gate(item.def);
+        const msg = gate(item.def, item);
         if (msg) {
           item.blockedT = 1.8;
           restricted.push({ item, msg });

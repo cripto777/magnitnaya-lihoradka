@@ -35,18 +35,19 @@ import {
   vesselSkinDef,
   weatherDef,
   priceOf,
+  currencyOf,
   dayPriceMultiplier,
   CHEST_CODE,
   CHEST_REWARD,
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=68';
-import { AudioKit } from './audio.js?v=68';
-import { PlayerController } from './player.js?v=68';
-import { River } from './river.js?v=68';
-import { Renderer } from './render.js?v=68';
-import { UI } from './ui.js?v=68';
+} from './data.js?v=70';
+import { AudioKit } from './audio.js?v=70';
+import { PlayerController } from './player.js?v=70';
+import { River } from './river.js?v=70';
+import { Renderer } from './render.js?v=70';
+import { UI } from './ui.js?v=70';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -55,10 +56,11 @@ import {
   getWallet,
   isOnline,
   buyGemPack,
+  buyLocationStars,
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=68';
+} from './net.js?v=70';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -125,6 +127,8 @@ export class Game {
     this.boatT = 0.34;
     this.sailDir = 0;
     this.unlocked = new Set(START.unlocked);
+    this.paidLocations = new Set();
+    this.payingLocation = false;
     this.locationId = START.location;
     this.selectedId = START.location;
     this.locationStats = {};
@@ -420,9 +424,10 @@ export class Game {
     if (!this.ownedRopes.has(this.loadout.ropeId)) this.loadout.ropeId = START.ropeId;
     this.ownedMagnets.add(START.magnetId);
     this.ownedRopes.add(START.ropeId);
-    // Занзибар бесплатный на время проверки: открываем и в старых сохранениях.
-    if (priceOf('zanzibar') <= 0) this.unlocked.add('zanzibar');
-    // Мирский замок тоже бесплатный на время проверки.
+    // Пляж Занзибара открывается только за 100 звёзд: старую бесплатную
+    // отметку убираем. Купленный уровень вернёт сервер (wallet.locations).
+    if (this.unlocked.has('zanzibar') && !this.god) this.unlocked.delete('zanzibar');
+    // Мирский замок бесплатный на время проверки.
     if (priceOf('mir') <= 0) this.unlocked.add('mir');
     if (!this.vesselId || !this.ownedVessels.has(this.vesselId)) {
       this.vesselId = this.ownedVessels.size ? [...this.ownedVessels][0] : null;
@@ -517,6 +522,23 @@ export class Game {
           changed = true;
         }
       }
+    }
+    // Платные уровни за звёзды: открываем только купленные (или по богу/пропуску).
+    this.paidLocations = new Set(Array.isArray(w.locations) ? w.locations : []);
+    for (const loc of LOCATIONS) {
+      if (currencyOf(loc.id) !== 'stars') continue;
+      const open = this.paidLocations.has(loc.id) || this.gemOwned.has('all_locations') || this.god;
+      if (open && !this.unlocked.has(loc.id)) {
+        this.unlocked.add(loc.id);
+        changed = true;
+      } else if (!open && this.unlocked.has(loc.id)) {
+        this.unlocked.delete(loc.id);
+        changed = true;
+      }
+    }
+    if (!this.unlocked.has(this.locationId)) {
+      this.locationId = START.location;
+      if (!this.unlocked.has(this.selectedId)) this.selectedId = this.locationId;
     }
     // Еда и накидка поднимают максимум здоровья — доливаем разницу сразу.
     if (!before.has('food_set') && this.gemOwned.has('food_set')) {
@@ -1446,9 +1468,11 @@ export class Game {
         { frac: 0.65, open: false, taken: [], loot: ['item_candlestick', 'item_old_coin'] },
         { frac: 0.8, open: false, taken: [], loot: ['item_spoon', 'item_old_coin'] },
       ],
-      // Лабиринт Оружейной: две дороги, завалы на нижней.
+      // Лабиринт Оружейной: две дороги, внизу ходы закрыты каменными стенами.
       labRoute: 1,
       labX: 0,
+      // Зеркальный зал: мост ездит по воде туда-сюда, на него можно запрыгнуть.
+      bridge: { t: 0, dir: 1, on: false },
       walls: [
         {
           frac: 0.27,
@@ -1545,6 +1569,42 @@ export class Game {
         index: i,
       };
     });
+  }
+
+  /** Мост в Зеркальном зале: ездит по воде от берега к дальнему зеркалу. */
+  mirBridgeRect() {
+    const m = this.mir;
+    const s = this.scene || { waterY: 410, shoreX: 140, waterW: 1000 };
+    const t = m && m.bridge ? m.bridge.t : 0;
+    const cx = s.shoreX + s.waterW * (0.05 + 0.68 * t);
+    const w = 190;
+    return { x: cx - w / 2, y: s.waterY - 6, w, h: 26, cx };
+  }
+
+  /** Запрыгнуть на движущийся мост в Зеркальном зале или сойти с него. */
+  mirToggleBridge() {
+    const m = this.mir;
+    const s = this.scene;
+    if (!this.isMir || !m || m.room !== 2 || !m.bridge || this.state !== 'aim') return false;
+    m.bridge.on = !m.bridge.on;
+    this.cancelAim();
+    this.applyLocationGeometry();
+    this.magnet.x = s.handX;
+    this.magnet.y = s.handY;
+    const br = this.mirBridgeRect();
+    if (m.bridge.on) {
+      this.addSparks(br.cx, s.waterY - 10, 12, '#ffe2a8');
+      this.addText(br.cx, s.waterY - 52, 'НА МОСТУ!', '#ffe2a8', 16, 1.6);
+      this.ui.toast('Ты запрыгнул на мост: он подвезёт к дальнему зеркалу. Тапни по мосту, чтобы сойти', 3000);
+      this.haptic('success');
+    } else {
+      this.addText(br.cx, s.waterY - 52, 'НА БЕРЕГУ', '#ffe2a8', 15, 1.4);
+      this.ui.toast('Ты сошёл с моста на берег', 1800);
+      this.haptic('light');
+    }
+    this.audio.ui();
+    this.ui.updateMir();
+    return true;
   }
 
   /** Начать снятие замка: мини-игра с бегунком (по нажатию на замок). */
@@ -1676,6 +1736,7 @@ export class Game {
     if (room >= 1 && this.ui && window.innerWidth < 720) this.ui.mirCollapsed = true;
     m.fall = null;
     if (room === 1) m.labX = 0;
+    if (room === 2) m.bridge = { t: 0, dir: 1, on: false };
     if (room === 3) m.ladyTimer = 3 + Math.random() * 2;
     this.river.setLocation(this.location);
     this.river.setSpecials(this.specialSpawns());
@@ -1687,12 +1748,12 @@ export class Game {
         : 'Ворота замка. «Выйти из замка» — забрать находки и завершить заход.',
       1: m.spur
         ? 'Оружейная: клад уже найден. Можно идти дальше.'
-        : 'Лабиринт: нижний ход с завалами и кладами, верхний — пустой. Иди ◀ ▶, завалы разбивай тапом или магнитом.',
+        : 'Лабиринт внизу: ходы закрыты каменными стенами — разбей их тапом или магнитом. За стенами в воде лежат клады. Иди ◀ ▶.',
       2: m.mirrorFound
         ? 'Зеркальный зал: кованый ларец уже найден. Ещё можно разбить зеркала и собрать золото.'
-        : 'Зеркальный зал: разбей зеркала тапом — из них высыплется золото в воду. В одном спрятан кованый ларец.',
-      3: m.lady
-        ? 'Спальня Чёрной дамы: тапни по Ларцу Радзивилла в нише — история и копейка за каждое нажатие!'
+        : 'Зеркальный зал: тапни по движущемуся мосту — запрыгни и подъедь к дальнему зеркалу. Зеркала разбивай тапом.',
+      3: m.radziwill
+        ? 'Спальня Чёрной дамы: тапни по Ларцу Радзивилла — каждая монетка сразу на счёт!'
         : 'Спальня Чёрной дамы: Чёрная дама летает и бросает клады — лови их тапом по предмету.',
     };
     this.ui.toast(tips[room] || '', 3400);
@@ -1764,10 +1825,16 @@ export class Game {
       }
     }
     if (m.room === 2) {
+      // Мост ездит по воде: тап по нему — запрыгнуть или сойти.
+      const br = this.mirBridgeRect();
+      if (y >= s.waterY - 16 && y <= s.waterY + 86 && x >= br.x - 10 && x <= br.x + br.w + 10) {
+        this.mirToggleBridge();
+        return true;
+      }
       const rects = this.mirMirrorRects();
       for (let i = 0; i < rects.length; i++) {
         const r = rects[i];
-        if (x >= r.x - 12 && x <= r.x + r.w + 12 && y >= r.y - 12 && y <= r.y + r.h + 18) {
+        if (x >= r.x - 12 && x <= r.x + r.w + 12 && y >= r.y - 12 && y <= r.y + r.h - 16) {
           if (!m.mirrors[i].broken) this.mirBreakMirror(i);
           return true;
         }
@@ -1801,9 +1868,33 @@ export class Game {
     if (!m || !s) return -1;
     for (let i = 0; i < m.wells.length; i++) {
       const wx = s.shoreX + m.wells[i].frac * s.waterW;
-      if (Math.abs(x - wx) <= 36) return i;
+      if (Math.abs(x - wx) <= 38) return i;
     }
     return -1;
+  }
+
+  /** Выложить клады на дно открытого колодца: их видно и можно достать магнитом. */
+  spawnWellLoot(i) {
+    const m = this.mir;
+    const s = this.scene;
+    const w = m && m.wells[i];
+    if (!w || !s) return;
+    const cx = s.shoreX + w.frac * s.waterW;
+    const n = w.loot.length;
+    w.loot.forEach((id, k) => {
+      const uid = `w${i}-${k}`;
+      if (w.taken.includes(uid)) return;
+      if (this.river.items.some((it) => it.wellUid === uid && !it.taken)) return;
+      const def = findDef(id);
+      if (!def) return;
+      const item = this.river.addSpecial(def, w.frac, uid, cx + (k - (n - 1) / 2) * 21, {
+        well: i,
+        wellUid: uid,
+        wellPhase: i * 1.3 + k * 2.1,
+        drift: true,
+      });
+      if (item) item.homeX = null;
+    });
   }
 
   /** Первый удар по люку: крышка разбита, колодец открыт. */
@@ -1813,6 +1904,7 @@ export class Game {
     const well = m && m.wells[i];
     if (!well || well.open) return;
     well.open = true;
+    this.spawnWellLoot(i);
     this.addSplash(x, s.waterY, 0.75);
     this.addSparks(x, s.waterY - 12, 22, '#e0c48a');
     this.addText(x, s.waterY - 54, 'ЛЮК РАЗБИТ!', '#ffe2a8', 16, 1.7);
@@ -1820,7 +1912,7 @@ export class Game {
     this.haptic('light');
     this.shake = 0.35;
     this.ui.toast(
-      'Крышка люка разбита! Брось магнит в колодец ещё раз — под ним сильное течение и плывут клады',
+      'Крышка люка разбита! Брось магнит ещё раз прямо в колодец — на дне лежат клады',
       3200
     );
   }
@@ -1924,12 +2016,11 @@ export class Game {
     return true;
   }
 
-  /** Нажатие на Ларец Радзивилла: показать историю и выкинуть копейку. */
+  /** Нажатие на Ларец Радзивилла: без таблички, каждая монетка сразу на счёт. */
   mirTapChest() {
     const m = this.mir;
     const s = this.scene;
-    if (!this.isMir || !m || !m.active || m.room !== 3 || !m.radziwill || m.inscription) return false;
-    m.inscription = true;
+    if (!this.isMir || !m || !m.active || m.room !== 3 || !m.radziwill) return false;
     this.coins += 1;
     const nx = s.worldW * 0.2;
     const ny = s.waterY - 150;
@@ -2001,9 +2092,8 @@ export class Game {
       m.radziwill = true;
       this.warehouse.set('treasure_radziwill', (this.warehouse.get('treasure_radziwill') || 0) + 1);
       m.lootIds.push('treasure_radziwill');
-      m.inscription = true;
       this.addText(f.x, f.y - 52, 'ЛАРЕЦ РАДЗИВИЛЛА!', '#ffd257', 18, 2.2);
-      this.ui.toast('Чёрная дама довольна: тайник открыт — Ларец Радзивилла твой!', 3400);
+      this.ui.toast('Чёрная дама довольна: Ларец Радзивилла открыт! Тапни по нему — выпрыгнет монетка', 3400);
       this.audio.success();
     } else {
       const names = ['серебряная подкова', 'старинный ключ', 'червонец'];
@@ -2209,6 +2299,24 @@ export class Game {
     if (m.timeLeft <= 0) {
       this.endMirRound('timeout');
       return;
+    }
+
+    // Зеркальный зал: мост ездит по воде туда-сюда.
+    if (m.room === 2 && m.bridge) {
+      const b = m.bridge;
+      b.t += b.dir * dt * 0.11;
+      if (b.t >= 1) {
+        b.t = 1;
+        b.dir = -1;
+      } else if (b.t <= 0) {
+        b.t = 0;
+        b.dir = 1;
+      }
+      if (b.on && this.state === 'aim') {
+        this.applyLocationGeometry();
+        this.magnet.x = s.handX;
+        this.magnet.y = s.handY;
+      }
     }
 
     // Спальня: Чёрная дама летает по залу и бросает подкову, ключ и монету.
@@ -4412,10 +4520,12 @@ export class Game {
     this.audio.ui();
   }
 
-  /** Открыть локацию за монеты (с учётом требования лодки). */
+  /** Открыть локацию за монеты или Telegram Stars (с учётом требования лодки). */
   unlockLocation(id) {
     const loc = locationDef(id);
     if (this.unlocked.has(loc.id)) return true;
+
+    if (currencyOf(loc.id) === 'stars') return this.unlockLocationStars(loc);
 
     if (loc.requiresBoat && !this.boat && !this.hasGemItem('all_locations') && !this.god) {
       this.ui.toast(`Нужна лодка — купите её в магазине`, 2200);
@@ -4437,6 +4547,54 @@ export class Game {
     this.ui.toast(`Открыто: ${loc.name}`, 2200);
     this.haptic('success');
     return true;
+  }
+
+  /** Открыть уровень за Telegram Stars (например, Пляж Занзибара за 100 ⭐). */
+  async unlockLocationStars(loc) {
+    const price = priceOf(loc.id);
+    if (this.god) {
+      this.unlocked.add(loc.id);
+      this.save();
+      this.ui.refreshMap();
+      this.audio.buy();
+      this.ui.toast(`👑 Выдано: ${loc.name}`, 1700);
+      return true;
+    }
+    if (this.payingLocation) return false;
+    if (!isOnline()) {
+      this.ui.toast(`«${loc.name}» открывается за ${price} ⭐ Telegram Stars — зайди в игру через Telegram`, 3000);
+      this.audio.fail();
+      return false;
+    }
+    this.payingLocation = true;
+    try {
+      this.ui.toast(`Открываю оплату: ${price} ⭐…`, 1800);
+      const status = await buyLocationStars(loc.id);
+      this.applyWallet(getWallet());
+      this.ui.refreshMap();
+      if (status === 'paid') {
+        this.audio.buy();
+        this.haptic('success');
+        this.ui.toast(`🗺 Открыто: ${loc.name} за ${price} ⭐`, 2600);
+        return true;
+      }
+      this.ui.toast(status === 'cancelled' ? 'Оплата отменена' : 'Оплата не прошла', 1800);
+      this.audio.fail();
+      return false;
+    } catch (e) {
+      if (e.data && e.data.wallet) this.applyWallet(e.data.wallet);
+      this.ui.refreshMap();
+      this.ui.toast(
+        e.data && e.data.error === 'already'
+          ? `«${loc.name}» уже открыт`
+          : 'Не удалось создать счёт. Попробуй ещё раз',
+        2400
+      );
+      this.audio.fail();
+      return false;
+    } finally {
+      this.payingLocation = false;
+    }
   }
 
   /** Главная кнопка на карте. */
@@ -4664,6 +4822,10 @@ export class Game {
         s.playerX = clamp(50 + m.labX * span, 46, s.worldW - 46);
         // Верхний ход сухой, нижний — по колено в воде.
         s.feetY = m.labRoute === 0 ? s.waterY - 84 : s.waterY + 30;
+      } else if (m.room === 2 && m.bridge && m.bridge.on) {
+        // Герой стоит на движущемся мосту: он подвозит к дальнему зеркалу.
+        s.playerX = s.shoreX + s.waterW * (0.05 + 0.68 * m.bridge.t);
+        s.feetY = s.waterY - 4;
       } else {
         s.playerX = Math.max(46, s.shoreX - 46);
         s.feetY = s.bankY;
@@ -5357,6 +5519,10 @@ export class Game {
     if (this.waterLevelId && this.waterLevelId !== this.locationId) this.waterLevelId = null;
     this.stopZanzibarRound();
     this.stopMirRound();
+    // Герой всегда выходит из лодки при входе на уровень: на воде он не может
+    // ходить по берегу, мосту и стенам замка. Сама лодка остаётся купленной.
+    this.aboard = false;
+    this.sailDir = 0;
     this.rollWeather();
     this.refillTreasures(this.locationId);
     this.state = 'menu';
@@ -6203,11 +6369,22 @@ export class Game {
       this.magnet,
       this.radiusPx(),
       this.pullForce,
-      (def) => {
+      (def, item) => {
         const req = this.gearGate(def);
         if (req) return req;
         if (def.id === 'item_miller_mask' && !this.millQuest.catfish) {
           return 'Сом охраняет маску — нужен тяжёлый магнит';
+        }
+        // Клады со дна колодцев достаются только магнитом, опущенным в колодец.
+        if (
+          item &&
+          item.well != null &&
+          this.isMir &&
+          this.mir &&
+          this.mir.room === 0 &&
+          this.mir.wellDrop !== item.well
+        ) {
+          return 'Клад на дне колодца: опусти магнит прямо в колодец';
         }
         return null;
       }

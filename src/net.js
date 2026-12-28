@@ -14,13 +14,14 @@ let pending = null;
 let lastSentAt = 0;
 
 // Кошелёк Telegram-игрока: алмазы, купленные товары и заряды.
-let wallet = { gems: 0, owned: [], charges: {}, god: false };
+let wallet = { gems: 0, owned: [], locations: [], charges: {}, god: false };
 
 function setLocalWallet(next) {
   if (!next || typeof next !== 'object') return wallet;
   wallet = {
     gems: Math.max(0, Number(next.gems) || 0),
     owned: Array.isArray(next.owned) ? next.owned : [],
+    locations: Array.isArray(next.locations) ? next.locations : [],
     charges: next.charges && typeof next.charges === 'object' ? next.charges : {},
     god: !!next.god,
   };
@@ -189,6 +190,26 @@ export async function buyGemPack(stars) {
         for (let i = 0; i < 10; i += 1) {
           await fetchWallet();
           if (wallet.gems > before) break;
+          await new Promise((r) => setTimeout(r, 800));
+        }
+      }
+      resolve(status);
+    });
+  });
+}
+
+/** Открыть платный уровень за Telegram Stars (например, Пляж Занзибара за 100 ⭐). */
+export async function buyLocationStars(locationId) {
+  const data = await postJson('/api/invoice', { location: locationId });
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.openInvoice) throw new Error('openInvoice unavailable');
+  return new Promise((resolve) => {
+    tg.openInvoice(data.url, async (status) => {
+      if (status === 'paid') {
+        // Вебхук может прийти на пару секунд позже: спрашиваем кошелёк несколько раз.
+        for (let i = 0; i < 10; i += 1) {
+          await fetchWallet();
+          if ((wallet.locations || []).includes(locationId)) break;
           await new Promise((r) => setTimeout(r, 800));
         }
       }
