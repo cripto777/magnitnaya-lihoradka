@@ -27,7 +27,7 @@ import {
   MUSEUM_SETS,
   museumSetOf,
   GEAR_UPGRADE,
-} from './data.js?v=70';
+} from './data.js?v=73';
 
 const fmtCoins = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -708,12 +708,14 @@ const LOCATION_QUESTS = {
     'Пряжка от пиратского ремня',
   ],
   mir: [
+    'Найти ключ от замка на дне колодца',
     'Снять замок с ворот и войти в замок',
     'Стены: разбить люки 5 колодцев и половить клады в течении',
-    'Оружейная: пройти лабиринт, разбить завалы и найти шпору',
+    'Оружейная: подводный лабиринт в маске или верхний ход с мышами и рыцарем',
     'Зеркальный зал: разбить зеркала и собрать золото с ларцом',
     'Спальня Чёрной дамы: поймать подкову, ключ и монету',
-    'Нажать на Ларец Радзивилла: монетка на счёт',
+    'Ларец Радзивилла: копейки на счёт, уворачиваться от мечей и ножей',
+    'Выйти к воротам: таймер стоит, клады из колодцев',
     'Успеть выйти из замка до 0:00',
   ],
 };
@@ -867,7 +869,11 @@ export class UI {
       mirLockDots: document.getElementById('mir-lock-dots'),
       mirTugBtn: document.getElementById('btn-mir-tug'),
       mirExitBtn: document.getElementById('btn-mir-exit'),
+      mirGateExit: document.getElementById('btn-mir-gate-exit'),
       mirInscription: document.getElementById('mir-inscription'),
+      mirInscriptionOverline: document.getElementById('mir-inscription-overline'),
+      mirInscriptionTitle: document.getElementById('mir-inscription-title'),
+      mirInscriptionBody: document.getElementById('mir-inscription-body'),
       mirInscriptionOk: document.getElementById('btn-mir-inscription-ok'),
 
       chest: document.getElementById('screen-chest'),
@@ -1243,6 +1249,13 @@ export class UI {
         this.game.audio.unlock();
         this.game.audio.ui();
         this.game.mirExit();
+      });
+    }
+    if (this.el.mirGateExit) {
+      this.el.mirGateExit.addEventListener('click', () => {
+        this.game.audio.unlock();
+        this.game.audio.ui();
+        this.game.mirGoGates();
       });
     }
     if (this.el.mirInscriptionOk) {
@@ -2975,13 +2988,13 @@ export class UI {
       const tasks = [
         {
           done: !!m.lockDone,
-          title: 'Снять замок и войти',
-          hint: 'Жми «РВАНУТЬ», когда бегунок в зелёной зоне: нужно 3 рывка',
+          title: 'Найти ключ и снять замок',
+          hint: 'Ключ от замка лежит в одном из колодцев на дне: разбей люк магнитом, потом вытащи ключ. Потом тапни по замку и жми «РВАНУТЬ» в зелёной зоне (3 рывка)',
         },
         {
           done: !!m.spur,
           title: 'Оружейная: доспех с гербом',
-          hint: 'Доспех с красным гербом — в нём шпора; пустые доспехи тяжёлые, это ловушки',
+          hint: 'Нижний ход — лабиринт под водой (нужна маска). Верхний — летучие мыши и рыцарь: тапай по ним или бей магнитом. За стенами — шпора',
         },
         {
           done: !!m.mirrorFound,
@@ -2996,12 +3009,12 @@ export class UI {
         {
           done: !!m.radziwill,
           title: 'Ларец Радзивилла',
-          hint: 'Тайник в спальне откроется после трёх удачных поимок',
+          hint: 'Открывается после трёх поимок. Тапай по ларцу — монетка на счёт. Сверху падают мечи и ножи — уворачивайся по мосту',
         },
         {
           done: false,
-          title: 'Успеть выйти до 0:00',
-          hint: 'Выход — ворота у входа. Не успел — выход платный: 200 монет',
+          title: 'Выйти к воротам и успеть до 0:00',
+          hint: 'В Зале 3 нажми «ВЫХОД К ВОРОТАМ»: таймер остановится, можно собирать клады из колодцев. Выход из замка — у ворот',
         },
       ];
       const rows = questRows(tasks, 'mir');
@@ -3009,7 +3022,7 @@ export class UI {
       el.className = `quest-card ${m.radziwill ? 'done' : 'open'}`;
       el.innerHTML = `<div class="quest-head"><b>Правила · Мирский замок</b><span class="quest-count">3 минуты</span></div>
         <div class="quest-list">${rows}</div>
-        <span class="quest-tail">Замок затоплен: ловишь магнитом как обычно. В каждом зале свой клад. После Ларца Радзивилла возвращайся к воротам и выходи, пока идёт время.</span>`;
+        <span class="quest-tail">Замок затоплен: ловишь магнитом как обычно. Сначала найди ключ от ворот в колодце. В каждом зале свой клад. После Ларца Радзивилла выходи к воротам кнопкой «ВЫХОД К ВОРОТАМ»: там таймер стоит, и клады из колодцев можно собирать дальше.</span>`;
       return;
     }
 
@@ -3280,10 +3293,11 @@ export class UI {
         this.el.mirBubble.classList.toggle('hidden', !bubble);
       }
     }
-    const insc = !!(game.isMir && m && m.inscription);
+    const insc = game.isMir && m ? m.inscription : false;
     if (this.el.mirInscription && cache.insc !== insc) {
       cache.insc = insc;
       this.el.mirInscription.classList.toggle('hidden', !insc);
+      if (insc) this.refreshMirInscription(insc);
     }
     if (this.el.exitMapBtn) {
       // До снятия замка можно уйти на карту; внутри замка выход — только через ворота.
@@ -3353,6 +3367,13 @@ export class UI {
         this.el.mirExitBtn.classList.toggle('hidden', !exitBtn);
       }
     }
+    if (this.el.mirGateExit) {
+      const gateExit = roundOn && m.room === 3 && game.state === 'aim' && !m.inscription;
+      if (cache.gateExit !== gateExit) {
+        cache.gateExit = gateExit;
+        this.el.mirGateExit.classList.toggle('hidden', !gateExit);
+      }
+    }
     if (this.el.mirRooms) {
       const canMove = roundOn && game.state === 'aim' && !m.inscription;
       const unlocked = [true, true, !!m.spur, !!m.mirrorFound];
@@ -3374,13 +3395,16 @@ export class UI {
         cache.pathsShow = pathsShow;
         this.el.mirPaths.classList.toggle('hidden', !pathsShow);
       }
-      const pKey = `${pathsShow ? 1 : 0}${m.labRoute || 0}`;
+      const mask = game.ownedGear.has('gear_mask');
+      const pKey = `${pathsShow ? 1 : 0}${m.labRoute || 0}${mask ? 1 : 0}`;
       if (cache.pathsKey !== pKey) {
         cache.pathsKey = pKey;
+        const labels = ['Верхний ход', mask ? 'Нижний ход' : '🔒 Нижний ход'];
         for (const btn of this.el.mirPaths.querySelectorAll('[data-mir-path]')) {
           const n = Number(btn.dataset.mirPath);
+          if (labels[n]) btn.textContent = labels[n];
           btn.classList.toggle('active', n === m.labRoute);
-          btn.disabled = !pathsShow;
+          btn.disabled = !pathsShow || (n === 1 && !mask);
         }
       }
     }
@@ -3402,14 +3426,14 @@ export class UI {
       hint = `Жми «РВАНУТЬ» или тапни по шкале, когда бегунок в зелёной зоне. Рывков: ${m.lock.hits}/3`;
     } else if (m.room === 0) {
       hint = m.radziwill
-        ? 'Ларец Радзивилла у тебя. Выходи из замка, пока не вышло время!'
-        : 'Ворота замка. «Выйти из замка» — забрать находки. В колодцах у стены ещё ловится клад.';
+        ? 'Ворота замка. Таймер остановлен: собирай клады из колодцев, потом выходи из замка'
+        : 'Ворота замка. Таймер у ворот не идёт. В колодцах у стены ещё ловится клад, выход — «ВЫЙТИ ИЗ ЗАМКА»';
     } else if (m.room === 1) {
       hint = m.spur
         ? 'Клад Оружейной найден. Дверь в Зеркальный зал открыта.'
         : m.labRoute === 0
-          ? 'Верхний ход: сухой и пустой — кладов здесь нет. Вернись и выбери нижний ход.'
-          : 'Лабиринт внизу: ходы закрыты каменными стенами — разбей их тапом или магнитом (◀ ▶ — идти). За стенами клады.';
+          ? 'Верхний ход: летают мыши и ходит рыцарь с мечом. Тапай по ним или попади магнитом, иначе они бьют по здоровью.'
+          : 'Подводный лабиринт: разбей белые стены тапом или магнитом (◀ ▶ — идти). За стенами клады.';
     } else if (m.room === 2) {
       hint = m.mirrorFound
         ? 'Кованый ларец уже найден. Дверь в Спальню открыта, а золото в зеркалах ещё можно собрать. Мост ездит по воде — на нём ближе к дальнему зеркалу.'
@@ -3417,13 +3441,35 @@ export class UI {
           ? 'Ты на мосту: он подвозит к дальнему зеркалу. Тапни по мосту, чтобы сойти. Разбей зеркала тапом — из них золото.'
           : 'Тапни по движущемуся мосту — запрыгни и подъедь к дальнему зеркалу. Разбей зеркала тапом — из них высыплется золото, в одном ларец.';
     } else if (m.room === 3) {
-      hint = m.lady
-        ? 'Тапни по Ларцу Радзивилла в нише — каждая монетка сразу выпрыгивает и зачисляется на счёт.'
+      hint = m.radziwill
+        ? 'Ларец открыт. По мосту ходи ◀ ▶ и уворачивайся от мечей и ножей. Кнопка «ВЫХОД К ВОРОТАМ» внизу — таймер остановится.'
         : `Чёрная дама летает и бросает клады: лови их тапом (${m.ladyCatches}/3).`;
     }
     if (cache.hint !== hint) {
       cache.hint = hint;
       if (this.el.mirHint) this.el.mirHint.textContent = hint;
+    }
+  }
+
+  /** Текст таблички замка: 'key' — подсказка про ключ, 'chest' — надпись о замке. */
+  refreshMirInscription(kind) {
+    if (!this.el.mirInscriptionOverline) return;
+    if (kind === 'key') {
+      this.el.mirInscriptionOverline.textContent = 'Замок на воротах';
+      if (this.el.mirInscriptionTitle) this.el.mirInscriptionTitle.textContent = 'Мирский замок';
+      if (this.el.mirInscriptionBody) {
+        this.el.mirInscriptionBody.innerHTML =
+          '<p>Найди ключ от замка на дне колодца.</p><p>Ключ лежит в одном из пяти колодцев у стены замка. Разбей деревянный люк ударом магнита, потом опусти магнит в колодец и вытащи ключ. Потом возвращайся к воротам.</p>';
+      }
+      if (this.el.mirInscriptionOk) this.el.mirInscriptionOk.textContent = 'ПОНЯТНО';
+    } else {
+      this.el.mirInscriptionOverline.textContent = 'Ларец Радзивилла открыт';
+      if (this.el.mirInscriptionTitle) this.el.mirInscriptionTitle.textContent = 'Мирский замок';
+      if (this.el.mirInscriptionBody) {
+        this.el.mirInscriptionBody.innerHTML =
+          '<p>1434 год — первое упоминание местечка Мир (великий князь Сигизмунд Кейстутович подарил двор Сеньке Гедыгольдовичу).</p><p>1891–1939 — последние частные владельцы: князья Святополк-Мирские.</p><p class="mir-code">Важная цифра для следующего уровня: <b>1434</b></p>';
+      }
+      if (this.el.mirInscriptionOk) this.el.mirInscriptionOk.textContent = 'ПРОДОЛЖИТЬ';
     }
   }
 
@@ -3616,7 +3662,9 @@ export class UI {
           : mir
             ? mir.room === 1
               ? 'ЛАБИРИНТ'
-              : 'СТЕНА'
+              : mir.room === 3
+                ? 'МОСТ'
+                : 'СТЕНА'
             : 'МОСТ';
     }
     if (this.el.walkLeft) {

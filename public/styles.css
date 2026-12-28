@@ -3608,6 +3608,9 @@ h2 {
 .mir-inscription-card .overline { margin: 0; }
 .mir-inscription-card h3 { margin: 0; font-size: 20px; color: #ffe2a8; }
 .mir-inscription-card p { margin: 0; font-size: 13px; line-height: 1.5; color: #d7e2e8; }
+.mir-inscription-body { display: flex; flex-direction: column; gap: 10px; }
+.mir-inscription-card .mir-code { color: #ffe9c4; }
+.mir-inscription-card .mir-code b { font-size: 22px; color: #ffd257; letter-spacing: 1px; }
 
 /* ================= Склад находок ================= */
 .warehouse-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; max-height: 30vh; overflow-y: auto; }

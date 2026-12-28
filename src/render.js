@@ -10,7 +10,7 @@
 //  кладам есть где лежать, и они не сбиваются в кучу на узком экране.
 // ============================================================================
 
-import { WORLD } from './data.js?v=70';
+import { WORLD } from './data.js?v=73';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -5128,6 +5128,218 @@ export class Renderer {
     }
   }
 
+  /** Верхний ход Оружейной: рыцарь с мечом и летучие мыши. */
+  drawMirUpper(ctx, game, scene, t) {
+    const m = game.mir;
+    if (!m || m.labRoute !== 0) return;
+    const floorY = scene.waterY - 84;
+    const k = m.knight;
+    if (k && k.alive) {
+      const kx = game.mirKnightX();
+      const face = k.dir >= 0 ? 1 : -1;
+      const swing = Math.sin(k.swing || t * 5);
+      ctx.save();
+      ctx.translate(kx, floorY);
+      ctx.scale(face, 1);
+      // Ноги.
+      ctx.fillStyle = '#6f7c88';
+      ctx.fillRect(-12, -42, 9, 42);
+      ctx.fillRect(4, -42, 9, 42);
+      // Доспех.
+      const g = ctx.createLinearGradient(-20, 0, 20, 0);
+      g.addColorStop(0, '#8e9aa6');
+      g.addColorStop(0.5, '#d7dee4');
+      g.addColorStop(1, '#7c8894');
+      ctx.fillStyle = g;
+      roundRect(ctx, -20, -86, 40, 48, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#4a5662';
+      ctx.lineWidth = 2;
+      roundRect(ctx, -20, -86, 40, 48, 10);
+      ctx.stroke();
+      // Шлем.
+      ctx.fillStyle = '#b9c4cd';
+      ctx.beginPath();
+      ctx.arc(0, -100, 14, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#2a343e';
+      ctx.fillRect(-10, -104, 20, 5);
+      // Меч: машет по дуге.
+      ctx.save();
+      ctx.translate(18, -70);
+      ctx.rotate(-0.9 + swing * 0.85);
+      ctx.fillStyle = '#e8eef2';
+      ctx.fillRect(-3, -64, 6, 64);
+      ctx.fillStyle = '#c88a3a';
+      ctx.fillRect(-10, 0, 20, 6);
+      ctx.fillStyle = '#6a4a24';
+      ctx.fillRect(-3, 4, 6, 14);
+      ctx.restore();
+      // Щит.
+      ctx.fillStyle = '#8a3a3a';
+      roundRect(ctx, -32, -74, 16, 30, 6);
+      ctx.fill();
+      ctx.restore();
+      const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+      ctx.globalAlpha = 0.55 + pulse * 0.45;
+      ctx.fillStyle = '#ffe2a8';
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('РЫЦАРЬ · ТАПНИ ИЛИ БЕЙ МАГНИТОМ', kx, floorY - 136 - pulse * 3);
+      ctx.globalAlpha = 1;
+    }
+    // Летучие мыши.
+    for (const b of m.bats || []) {
+      const flap = Math.sin(b.t * 16 + b.phase) * 0.6;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle = 'rgba(34, 28, 48, 0.95)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-18, -12 - flap * 10, -30, 2 + flap * 8);
+      ctx.quadraticCurveTo(-16, 0, -4, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(18, -12 - flap * 10, 30, 2 + flap * 8);
+      ctx.quadraticCurveTo(16, 0, 4, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#241c30';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8, 10, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-6, -8);
+      ctx.lineTo(-8, -16);
+      ctx.lineTo(-1, -10);
+      ctx.moveTo(6, -8);
+      ctx.lineTo(8, -16);
+      ctx.lineTo(1, -10);
+      ctx.fill();
+      ctx.fillStyle = '#ff6a5a';
+      ctx.beginPath();
+      ctx.arc(-3, -1, 1.6, 0, TAU);
+      ctx.arc(3, -1, 1.6, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      const pulse = 0.5 + 0.5 * Math.sin(t * 7 + b.phase);
+      ctx.globalAlpha = 0.5 + pulse * 0.5;
+      ctx.fillStyle = '#ffd8a8';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ТАПНИ', b.x, b.y - 22);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Мост в Спальне: длинный дощатый настил, по нему герой ходит сам. */
+  drawMirBridge3(ctx, game, scene, t) {
+    const m = game.mir;
+    const r = game.mirBridge3Rect();
+    const on = m.bridge3 && m.bridge3.on;
+    const wl = scene.waterY;
+    // Тень на воде.
+    ctx.fillStyle = 'rgba(4, 10, 16, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(r.cx, wl + 18, r.w * 0.5, 9, 0, 0, TAU);
+    ctx.fill();
+    // Настил.
+    ctx.fillStyle = on ? '#8a5c30' : '#7a4f28';
+    roundRect(ctx, r.x, r.y, r.w, r.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#3c2612';
+    ctx.lineWidth = 2;
+    roundRect(ctx, r.x, r.y, r.w, r.h, 6);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(40, 24, 10, 0.45)';
+    ctx.lineWidth = 1.5;
+    for (let x = r.x + 14; x < r.x + r.w; x += 18) {
+      ctx.beginPath();
+      ctx.moveTo(x, r.y + 3);
+      ctx.lineTo(x, r.y + r.h - 3);
+      ctx.stroke();
+    }
+    // Столбики и верёвка вдоль перил.
+    const posts = 5;
+    for (let i = 0; i < posts; i++) {
+      const px = r.x + 8 + (r.w - 16) * (i / (posts - 1));
+      ctx.fillStyle = '#5a3a1c';
+      ctx.fillRect(px - 3, r.y - 16, 6, 20);
+      ctx.fillStyle = '#c88a3a';
+      ctx.beginPath();
+      ctx.arc(px, r.y - 18, 4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(230, 200, 140, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < posts - 1; i++) {
+      const x0 = r.x + 8 + (r.w - 16) * (i / (posts - 1));
+      const x1 = r.x + 8 + (r.w - 16) * ((i + 1) / (posts - 1));
+      ctx.moveTo(x0, r.y - 16);
+      ctx.quadraticCurveTo((x0 + x1) / 2, r.y - 22 + Math.sin(t * 3 + i) * 2, x1, r.y - 16);
+    }
+    ctx.stroke();
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+    ctx.globalAlpha = 0.65 + pulse * 0.35;
+    ctx.fillStyle = on ? '#ffe2a8' : '#fff3d6';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(on ? 'МОСТ · ◀ ▶ ИДТИ ПО МОСТУ' : 'МОСТ · ТАПНИ ИЛИ ЖМИ ▶', r.cx, r.y + 58);
+    ctx.globalAlpha = 1;
+  }
+
+  /** Падающие в Спальне мечи и ножи. */
+  drawMirBlades(ctx, game, scene, t) {
+    const m = game.mir;
+    for (const b of m.blades || []) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      if (b.kind === 'sword') {
+        ctx.fillStyle = '#dfe8ee';
+        ctx.beginPath();
+        ctx.moveTo(0, -46);
+        ctx.lineTo(6, -32);
+        ctx.lineTo(4, 14);
+        ctx.lineTo(-4, 14);
+        ctx.lineTo(-6, -32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#c88a3a';
+        ctx.fillRect(-12, 14, 24, 5);
+        ctx.fillStyle = '#6a4a24';
+        ctx.fillRect(-3, 19, 6, 14);
+      } else {
+        ctx.fillStyle = '#e4edf2';
+        ctx.beginPath();
+        ctx.moveTo(0, -26);
+        ctx.lineTo(7, 0);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(-7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#5a3a1c';
+        ctx.fillRect(-4, 8, 8, 12);
+        ctx.fillStyle = '#c88a3a';
+        ctx.fillRect(-6, 6, 12, 4);
+      }
+      ctx.restore();
+      // Метка на воде: сюда упадёт.
+      const pulse = 0.5 + 0.5 * Math.sin(t * 9);
+      ctx.globalAlpha = 0.35 + pulse * 0.3;
+      ctx.strokeStyle = '#ff9b7a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x - 14, scene.waterY + 4);
+      ctx.lineTo(b.x + 14, scene.waterY + 4);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
   /** Лабиринт внизу Оружейной: каменные стены и проходы. */
   drawMirMaze(ctx, game, scene, t) {
     const wl = scene.waterY;
@@ -5154,22 +5366,42 @@ export class Renderer {
         ctx.stroke();
       }
     };
-    const rows = [wl + 84, wl + 176, wl + 268];
-    rows.forEach((ry, r) => {
-      const segs =
-        r % 2 === 0
-          ? [[0.04, 0.3], [0.4, 0.62], [0.72, 0.98]]
-          : [[0.0, 0.16], [0.24, 0.46], [0.56, 0.86]];
-      for (const [a, b] of segs) wall(a * W, ry, (b - a) * W, 18);
+    // Подводный лабиринт на всю глубину: пять рядов белых стен с проходами
+    // и перемычки между ними. Герой идёт по нижнему коридору у дна.
+    const depth = bed - wl;
+    const rowY = [0.13, 0.3, 0.47, 0.64, 0.81].map((k) => wl + depth * k);
+    const rowSegs = [
+      [[0.02, 0.22], [0.32, 0.5], [0.6, 0.78], [0.86, 0.99]],
+      [[0.0, 0.1], [0.2, 0.4], [0.5, 0.68], [0.78, 1.0]],
+      [[0.04, 0.28], [0.38, 0.56], [0.64, 0.82]],
+      [[0.0, 0.14], [0.24, 0.44], [0.54, 0.72], [0.8, 1.0]],
+      [[0.06, 0.3], [0.4, 0.58], [0.66, 0.88]],
+    ];
+    const wallH = 16;
+    rowY.forEach((ry, r) => {
+      for (const [a, b] of rowSegs[r]) wall(a * W, ry, (b - a) * W, wallH);
     });
-    const posts = [0.1, 0.34, 0.5, 0.66, 0.9];
-    posts.forEach((f, i) => {
-      const x = f * W - 9;
-      const y0 = rows[i % 2];
-      wall(x, y0 + 18, 18, rows[2] - y0 - 18);
-    });
-    // Борт бассейна.
-    wall(0, bed - 16, W, 20);
+    // Перемычки между рядами — получаются коридоры лабиринта.
+    const links = [
+      [0.26, 0],
+      [0.44, 1],
+      [0.6, 2],
+      [0.34, 3],
+      [0.76, 3],
+      [0.12, 2],
+      [0.9, 1],
+    ];
+    for (const [f, r] of links) {
+      wall(f * W - 8, rowY[r] + wallH, 16, rowY[r + 1] - rowY[r] - wallH);
+    }
+    // Борт бассейна сверху и пол внизу.
+    wall(0, wl + 6, W, 10);
+    wall(0, bed - 18, W, 20);
+    // Подсказка у дна: лабиринт проходят в маске.
+    ctx.fillStyle = 'rgba(190, 235, 255, 0.8)';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ПОДВОДНЫЙ ЛАБИРИНТ · ИДИ ◀ ▶', W * 0.5, wl + 34);
   }
 
   /** Значок клада на дне колодца: монета, ключ или ложка. */
@@ -5228,6 +5460,7 @@ export class Renderer {
     }
     if (m.room === 1) {
       this.drawMirWalls(ctx, game, scene, t);
+      if (m.labRoute === 0) this.drawMirUpper(ctx, game, scene, t);
       return;
     }
     if (m.room === 2) {
@@ -5237,6 +5470,7 @@ export class Renderer {
     }
     if (m.room !== 3) return;
     const wl = scene.waterY;
+    this.drawMirBridge3(ctx, game, scene, t);
 
     // Чёрная дама летает по Спальне (а не стоит в окне).
     const g = game.mirGhostPos();
@@ -5312,6 +5546,9 @@ export class Renderer {
       ctx.fillText('ТАПНИ: МОНЕТКА', nx, ny - 68 - pulse * 3);
       ctx.globalAlpha = 1;
     }
+
+    // Падающие мечи и ножи после открытия ларца.
+    this.drawMirBlades(ctx, game, scene, t);
 
     // Падающий клад и метка-луч.
     const f = m.fall;

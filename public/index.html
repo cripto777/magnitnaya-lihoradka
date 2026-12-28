@@ -12,7 +12,7 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2308141b'/><path d='M9 26V14a7 7 0 0 1 14 0v12h-5V14a2 2 0 0 0-4 0v12z' fill='%23ffb545'/></svg>"
     />
     <title>Магнитная лихорадка</title>
-    <link rel="stylesheet" href="styles.css?v=70" />
+    <link rel="stylesheet" href="styles.css?v=73" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -154,6 +154,7 @@
         </div>
         <div class="mir-actions">
           <button id="btn-mir-tug" class="primary-btn mir-tug hidden" type="button">РВАНУТЬ</button>
+          <button id="btn-mir-gate-exit" class="primary-btn mir-exit hidden" type="button">ВЫХОД К ВОРОТАМ</button>
           <button id="btn-mir-exit" class="primary-btn mir-exit hidden" type="button">ВЫЙТИ ИЗ ЗАМКА</button>
         </div>
       </div>
@@ -180,10 +181,13 @@
         aria-label="Ларец Радзивилла открыт"
       >
         <div class="mir-inscription-card">
-          <p class="overline">Ларец Радзивилла открыт</p>
-          <h3>Мирский замок</h3>
-          <p>1434 год — первое упоминание местечка Мир (великий князь Сигизмунд Кейстутович подарил двор Сеньке Гедыгольдовичу).</p>
-          <p>1891–1939 — последние частные владельцы: князья Святополк-Мирские.</p>
+          <p class="overline" id="mir-inscription-overline">Ларец Радзивилла открыт</p>
+          <h3 id="mir-inscription-title">Мирский замок</h3>
+          <div class="mir-inscription-body" id="mir-inscription-body">
+            <p>1434 год — первое упоминание местечка Мир (великий князь Сигизмунд Кейстутович подарил двор Сеньке Гедыгольдовичу).</p>
+            <p>1891–1939 — последние частные владельцы: князья Святополк-Мирские.</p>
+            <p class="mir-code">Важная цифра для следующего уровня: <b>1434</b></p>
+          </div>
           <button id="btn-mir-inscription-ok" class="primary-btn" type="button">ПРОДОЛЖИТЬ</button>
         </div>
       </div>
@@ -1188,6 +1192,6 @@
     </div>
 
     <script src="vendor/matter.min.js"></script>
-    <script type="module" src="src/main.js?v=70"></script>
+    <script type="module" src="src/main.js?v=73"></script>
   </body>
 </html>

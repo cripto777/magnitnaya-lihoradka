@@ -4,8 +4,8 @@
 //  игру. В обычном браузере всё работает точно так же, просто без haptics.
 // ============================================================================
 
-import { Game } from './game.js?v=70';
-import { startSession, SAVE_KEY, getWallet } from './net.js?v=70';
+import { Game } from './game.js?v=73';
+import { startSession, SAVE_KEY, getWallet } from './net.js?v=73';
 
 const tg = window.Telegram && window.Telegram.WebApp;
 
