@@ -1368,8 +1368,8 @@ export const CATALOG = {
   maldives: { kind: 'location', price: 50000, currency: 'coins', permanent: true },
   // Пляж Занзибара открывается за 100 звёзд Telegram.
   zanzibar: { kind: 'location', price: 100, currency: 'stars', permanent: true },
-  // Мирский замок тоже бесплатный на время проверки механик.
-  mir: { kind: 'location', price: 0, currency: 'coins', permanent: true },
+  // Мирский замок открывается за 100 000 монет.
+  mir: { kind: 'location', price: 100000, currency: 'coins', permanent: true },
 };
 
 // ============================================================================

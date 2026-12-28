@@ -42,12 +42,12 @@ import {
   HEAT_INTERVAL,
   MALDIVES_HINTS,
   PIRATE_WORDS,
-} from './data.js?v=73';
-import { AudioKit } from './audio.js?v=73';
-import { PlayerController } from './player.js?v=73';
-import { River } from './river.js?v=73';
-import { Renderer } from './render.js?v=73';
-import { UI } from './ui.js?v=73';
+} from './data.js?v=74';
+import { AudioKit } from './audio.js?v=74';
+import { PlayerController } from './player.js?v=74';
+import { River } from './river.js?v=74';
+import { Renderer } from './render.js?v=74';
+import { UI } from './ui.js?v=74';
 import {
   SAVE_KEY,
   scheduleSave,
@@ -60,7 +60,7 @@ import {
   buyGemItem as netBuyGemItem,
   useGemItem as netUseGemItem,
   getPlayerName,
-} from './net.js?v=73';
+} from './net.js?v=74';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -427,8 +427,11 @@ export class Game {
     // Пляж Занзибара открывается только за 100 звёзд: старую бесплатную
     // отметку убираем. Купленный уровень вернёт сервер (wallet.locations).
     if (this.unlocked.has('zanzibar') && !this.god) this.unlocked.delete('zanzibar');
-    // Мирский замок бесплатный на время проверки.
-    if (priceOf('mir') <= 0) this.unlocked.add('mir');
+    // Мирский замок теперь за 100 000 монет: старую бесплатную отметку
+    // убираем, открыть его можно только покупкой (или богом/пропуском).
+    if (this.unlocked.has('mir') && !this.god && !this.gemOwned?.has('all_locations')) {
+      this.unlocked.delete('mir');
+    }
     if (!this.vesselId || !this.ownedVessels.has(this.vesselId)) {
       this.vesselId = this.ownedVessels.size ? [...this.ownedVessels][0] : null;
     }
