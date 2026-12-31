@@ -10,7 +10,7 @@ const out = join(root, "public");
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
-for (const entry of ["index.html", "styles.css", "src", "vendor"]) {
+for (const entry of ["index.html", "styles.css", "preview.jpg", "src", "vendor"]) {
   await cp(join(root, entry), join(out, entry), { recursive: true });
 }
 
